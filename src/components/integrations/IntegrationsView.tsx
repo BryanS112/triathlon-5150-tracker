@@ -1,0 +1,423 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  AlertCircle,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  Copy,
+  FileUp,
+  Loader2,
+  Plug,
+  RefreshCw,
+  Unplug,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { SyncStravaButton } from "@/components/integrations/SyncStravaButton";
+import {
+  disconnectProvider,
+  generateIcsToken,
+  saveNotionConfig,
+} from "@/app/(app)/integrations/actions";
+import { cn } from "@/lib/utils";
+import type { IntegrationProvider } from "@/types/database";
+
+export interface IntegrationsViewProps {
+  stravaConfigured: boolean;
+  stravaConnected: boolean;
+  stravaFlash: string | null;
+  appUrl: string;
+  callbackUrl: string;
+  icsUrl: string | null;
+  notionConnected: boolean;
+  notionDatabaseId: string | null;
+}
+
+const STRAVA_FLASH: Record<string, { ok: boolean; text: string }> = {
+  connected: { ok: true, text: "Strava conectado correctamente." },
+  not_configured: {
+    ok: false,
+    text: "Strava aún no está configurado en el servidor.",
+  },
+  denied: { ok: false, text: "Cancelaste la autorización de Strava." },
+  invalid_state: {
+    ok: false,
+    text: "La verificación de seguridad falló. Inténtalo de nuevo.",
+  },
+  token_error: { ok: false, text: "Strava rechazó el intercambio de credenciales." },
+  save_error: { ok: false, text: "No se pudo guardar la conexión de Strava." },
+};
+
+function StatusBadge({ connected }: { connected: boolean }) {
+  return connected ? (
+    <Badge className="gap-1 border-primary/30 bg-primary/10 text-primary">
+      <CheckCircle2 className="size-3" /> Conectado
+    </Badge>
+  ) : (
+    <Badge variant="outline" className="text-muted-foreground">
+      Pendiente
+    </Badge>
+  );
+}
+
+function CardHeader({
+  icon: Icon,
+  title,
+  description,
+  connected,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  description: string;
+  connected: boolean;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start gap-3">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <Icon className="size-4" />
+        </div>
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+            {description}
+          </p>
+        </div>
+      </div>
+      <StatusBadge connected={connected} />
+    </div>
+  );
+}
+
+function Notice({ ok, children }: { ok: boolean; children: React.ReactNode }) {
+  return (
+    <div
+      role={ok ? "status" : "alert"}
+      className={cn(
+        "flex items-start gap-2 rounded-lg border px-3 py-2 text-xs",
+        ok
+          ? "border-primary/30 bg-primary/10 text-foreground"
+          : "border-destructive/30 bg-destructive/10 text-destructive"
+      )}
+    >
+      {ok ? (
+        <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-primary" />
+      ) : (
+        <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+      )}
+      <div>{children}</div>
+    </div>
+  );
+}
+
+export function IntegrationsView(props: IntegrationsViewProps) {
+  const router = useRouter();
+  const [pending, startTransition] = React.useTransition();
+  const [error, setError] = React.useState<string | null>(null);
+  const [copied, setCopied] = React.useState(false);
+  const [notionToken, setNotionToken] = React.useState("");
+  const [notionDb, setNotionDb] = React.useState("");
+
+  const run = (fn: () => Promise<{ ok: boolean; error?: string }>) => {
+    setError(null);
+    startTransition(async () => {
+      const res = await fn();
+      if (!res.ok) {
+        setError(res.error ?? "Ocurrió un error inesperado.");
+        return;
+      }
+      router.refresh();
+    });
+  };
+
+  const disconnect = (provider: IntegrationProvider) =>
+    run(() => disconnectProvider(provider));
+
+  const copyIcs = async () => {
+    if (!props.icsUrl) return;
+    try {
+      await navigator.clipboard.writeText(props.icsUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError("No se pudo copiar. Selecciona el enlace y cópialo manualmente.");
+    }
+  };
+
+  const flash = props.stravaFlash ? STRAVA_FLASH[props.stravaFlash] : null;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center gap-3 border-b border-border pb-4">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
+          <Plug className="size-5" />
+        </div>
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+            Integraciones
+          </h1>
+          <p className="text-xs text-muted-foreground sm:text-sm">
+            Strava, Google Calendar, Notion y archivos GPX/FIT
+          </p>
+        </div>
+      </div>
+
+      {flash && <Notice ok={flash.ok}>{flash.text}</Notice>}
+      {error && <Notice ok={false}>{error}</Notice>}
+
+      <div className="grid gap-4 md:grid-cols-2">
+        {/* Strava */}
+        <Card className="space-y-4 p-4">
+          <CardHeader
+            icon={RefreshCw}
+            title="Strava"
+            description="Importa tus últimas 30 actividades (carrera, ciclismo y natación) con sincronización manual."
+            connected={props.stravaConnected}
+          />
+
+          {!props.stravaConfigured ? (
+            <Notice ok={false}>
+              <p className="font-medium">Strava no está activado.</p>
+              <ol className="mt-1 list-decimal space-y-0.5 pl-4 text-muted-foreground">
+                <li>
+                  Crea una app en strava.com/settings/api con el dominio de callback de tu app.
+                </li>
+                <li>
+                  Define <code>STRAVA_CLIENT_ID</code>, <code>STRAVA_CLIENT_SECRET</code> y{" "}
+                  <code>NEXT_PUBLIC_APP_URL</code> en tu entorno.
+                </li>
+                <li>
+                  URL de retorno: <code className="break-all">{props.callbackUrl}</code>
+                </li>
+                <li>Reinicia el servidor y vuelve a esta página.</li>
+              </ol>
+            </Notice>
+          ) : (
+            <div className="flex flex-wrap items-start gap-2">
+              {props.stravaConnected ? (
+                <>
+                  <SyncStravaButton configured connected />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={pending}
+                    onClick={() => disconnect("strava")}
+                    className="text-muted-foreground hover:text-destructive"
+                  >
+                    <Unplug className="size-4" />
+                    <span>Desconectar</span>
+                  </Button>
+                </>
+              ) : (
+                <a
+                  href="/api/strava/connect"
+                  className={buttonVariants({ size: "sm" })}
+                >
+                  <Plug className="size-4" />
+                  <span>Conectar con Strava</span>
+                </a>
+              )}
+            </div>
+          )}
+        </Card>
+
+        {/* Google Calendar (.ics) */}
+        <Card className="space-y-4 p-4">
+          <CardHeader
+            icon={CalendarDays}
+            title="Google Calendar (.ics)"
+            description="Suscribe tu calendario de sesiones planificadas mediante un enlace privado."
+            connected={Boolean(props.icsUrl)}
+          />
+
+          {props.icsUrl && (
+            <div className="flex gap-2">
+              <Input
+                readOnly
+                value={props.icsUrl}
+                aria-label="Enlace privado del calendario"
+                onFocus={(e) => e.currentTarget.select()}
+                className="text-xs"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={copyIcs}
+                aria-label="Copiar enlace"
+                title="Copiar enlace"
+              >
+                {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+              </Button>
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant={props.icsUrl ? "outline" : "default"}
+              disabled={pending}
+              onClick={() => run(generateIcsToken)}
+            >
+              {pending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <RefreshCw className="size-4" />
+              )}
+              <span>{props.icsUrl ? "Regenerar enlace" : "Generar enlace"}</span>
+            </Button>
+            {props.icsUrl && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={pending}
+                onClick={() => disconnect("calendar_ics")}
+                className="text-muted-foreground hover:text-destructive"
+              >
+                <Unplug className="size-4" />
+                <span>Desactivar</span>
+              </Button>
+            )}
+          </div>
+
+          <ol className="list-decimal space-y-0.5 pl-4 text-xs text-muted-foreground">
+            <li>Copia el enlace privado (no lo compartas).</li>
+            <li>
+              En Google Calendar abre <strong>Otros calendarios → Desde URL</strong>.
+            </li>
+            <li>Pega el enlace y pulsa «Agregar calendario».</li>
+          </ol>
+          {props.icsUrl && !props.appUrl && (
+            <Notice ok={false}>
+              Define <code>NEXT_PUBLIC_APP_URL</code> para que el enlace sea público.
+            </Notice>
+          )}
+          <p className="text-[11px] text-muted-foreground">
+            Google actualiza las suscripciones cada varias horas. Regenerar el enlace invalida el anterior.
+          </p>
+        </Card>
+
+        {/* Notion */}
+        <Card className="space-y-4 p-4">
+          <CardHeader
+            icon={Plug}
+            title="Notion"
+            description="Envío unidireccional App → Notion de las sesiones de la semana."
+            connected={props.notionConnected}
+          />
+
+          {props.notionConnected ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-muted-foreground tabular-nums">
+                Base de datos {props.notionDatabaseId ?? ""}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={pending}
+                onClick={() => disconnect("notion")}
+                className="text-muted-foreground hover:text-destructive"
+              >
+                <Unplug className="size-4" />
+                <span>Desconectar</span>
+              </Button>
+              <p className="w-full text-xs text-muted-foreground">
+                Usa «Enviar semana a Notion» en el{" "}
+                <Link href="/calendar" className="text-primary underline-offset-4 hover:underline">
+                  Calendario
+                </Link>
+                .
+              </p>
+            </div>
+          ) : (
+            <form
+              className="space-y-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                run(async () => {
+                  const res = await saveNotionConfig(notionToken, notionDb);
+                  if (res.ok) {
+                    setNotionToken("");
+                    setNotionDb("");
+                  }
+                  return res;
+                });
+              }}
+            >
+              <div className="space-y-1.5">
+                <Label htmlFor="notion-token">Token de integración interna</Label>
+                <Input
+                  id="notion-token"
+                  type="password"
+                  autoComplete="off"
+                  value={notionToken}
+                  onChange={(e) => setNotionToken(e.target.value)}
+                  placeholder="ntn_… o secret_…"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="notion-db">ID de la base de datos</Label>
+                <Input
+                  id="notion-db"
+                  autoComplete="off"
+                  value={notionDb}
+                  onChange={(e) => setNotionDb(e.target.value)}
+                  placeholder="32 caracteres o URL de la base"
+                />
+              </div>
+              <Button type="submit" size="sm" disabled={pending || !notionToken || !notionDb}>
+                {pending ? <Loader2 className="size-4 animate-spin" /> : <Plug className="size-4" />}
+                <span>Conectar Notion</span>
+              </Button>
+            </form>
+          )}
+
+          <div className="rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
+            <p className="mb-1 font-medium text-foreground">
+              Propiedades esperadas en la base:
+            </p>
+            <ul className="space-y-0.5">
+              <li><code>Nombre</code> (título)</li>
+              <li><code>Fecha</code> (fecha)</li>
+              <li><code>Disciplina</code> (selección)</li>
+              <li><code>Estado</code> (selección)</li>
+              <li><code>Duración (min)</code> (número)</li>
+              <li><code>Notas</code> (texto)</li>
+            </ul>
+            <p className="mt-1.5">
+              Comparte la base con tu integración desde «Conexiones» en Notion.
+            </p>
+          </div>
+        </Card>
+
+        {/* GPX / FIT */}
+        <Card className="space-y-4 p-4">
+          <CardHeader
+            icon={FileUp}
+            title="Archivos GPX / FIT"
+            description="Importa actividades de tu reloj o ciclocomputador. No requiere conexión."
+            connected
+          />
+          <Link
+            href="/endurance"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            <FileUp className="size-4" />
+            <span>Ir a importar en Resistencia</span>
+          </Link>
+        </Card>
+      </div>
+    </div>
+  );
+}

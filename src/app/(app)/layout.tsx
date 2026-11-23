@@ -1,0 +1,30 @@
+import * as React from "react";
+import { Sidebar } from "@/components/layout/Sidebar";
+import { Header } from "@/components/layout/Header";
+import { BottomNav } from "@/components/layout/BottomNav";
+
+export default function AppShellLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="min-h-screen bg-background text-foreground flex flex-col">
+      {/* Sidebar fija en escritorio (md:) */}
+      <Sidebar />
+
+      {/* Header compacto superior en móvil */}
+      <Header />
+
+      {/* Contenedor principal con margen lateral en escritorio y espacio inferior en móvil */}
+      <main className="flex-1 md:pl-64 pb-20 md:pb-8">
+        <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
+          {children}
+        </div>
+      </main>
+
+      {/* Barra de navegación inferior fija en móvil */}
+      <BottomNav />
+    </div>
+  );
+}

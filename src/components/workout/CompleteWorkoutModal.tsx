@@ -78,11 +78,14 @@ export function CompleteWorkoutModal({
         : String(Number(session.target_distance_km))
       : "";
 
+  const isBike = session.discipline === "bike";
+
   const [durationMin, setDurationMin] = React.useState<string>(
     session.target_duration_min != null
       ? String(session.target_duration_min)
       : ""
   );
+  const [durationSec, setDurationSec] = React.useState<string>("");
   const [distanceInput, setDistanceInput] =
     React.useState<string>(initialDistanceInput);
   const [rpe, setRpe] = React.useState<number>(
@@ -92,7 +95,13 @@ export function CompleteWorkoutModal({
   );
   const [avgHr, setAvgHr] = React.useState<string>("");
   const [avgCadence, setAvgCadence] = React.useState<string>("");
-  const [bikeType, setBikeType] = React.useState<BikeType | "">("");
+  const [avgSpeedKmh, setAvgSpeedKmh] = React.useState<string>("");
+  const [caloriesKcal, setCaloriesKcal] = React.useState<string>("");
+  const [resistanceLevel, setResistanceLevel] = React.useState<string>("");
+  const [powerWatts, setPowerWatts] = React.useState<string>("");
+  const [bikeType, setBikeType] = React.useState<BikeType | "">(
+    isBike ? "stationary" : ""
+  );
   const [swimEnv, setSwimEnv] = React.useState<SwimEnvironment | "">("");
   const [notes, setNotes] = React.useState<string>(session.notes ?? "");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
@@ -101,7 +110,32 @@ export function CompleteWorkoutModal({
   const cfg = DISCIPLINE_CONFIG[session.discipline];
   const Icon = cfg.icon;
 
-  const parsedDuration = Math.round(Number(durationMin));
+  const parsedMin = Math.round(Number(durationMin));
+  const parsedSec =
+    durationSec.trim() !== ""
+      ? Math.min(59, Math.max(0, Math.round(Number(durationSec))))
+      : 0;
+  const totalMinutesFloat =
+    (Number.isFinite(parsedMin) ? parsedMin : 0) + parsedSec / 60;
+  const parsedDuration = Math.max(
+    Number.isInteger(parsedMin) && parsedMin > 0 ? parsedMin : 0,
+    Math.round(totalMinutesFloat)
+  );
+
+  const autoBikeSpeed = React.useMemo(() => {
+    if (!isBike) return null;
+    const dist = Number(distanceInput);
+    if (
+      distanceInput.trim() === "" ||
+      Number.isNaN(dist) ||
+      dist <= 0 ||
+      totalMinutesFloat <= 0
+    ) {
+      return null;
+    }
+    return (dist / (totalMinutesFloat / 60)).toFixed(1);
+  }, [isBike, distanceInput, totalMinutesFloat]);
+
   const estimatedSrpe =
     Number.isInteger(parsedDuration) && parsedDuration > 0
       ? parsedDuration * rpe
@@ -150,6 +184,33 @@ export function CompleteWorkoutModal({
         !isGym && avgCadence.trim() !== ""
           ? Math.round(Number(avgCadence))
           : null;
+      const parsedSpeed =
+        isBike && avgSpeedKmh.trim() !== "" && !Number.isNaN(Number(avgSpeedKmh))
+          ? Math.round(Number(avgSpeedKmh) * 100) / 100
+          : null;
+
+      const extraBikeTags: string[] = [];
+      if (isBike && parsedSec > 0) {
+        extraBikeTags.push(
+          `TIME ${parsedMin}:${String(parsedSec).padStart(2, "0")}`
+        );
+      }
+      if (isBike && caloriesKcal.trim() !== "") {
+        extraBikeTags.push(`CAL ${Math.round(Number(caloriesKcal))} kcal`);
+      }
+      if (isBike && resistanceLevel.trim() !== "") {
+        extraBikeTags.push(`Resistencia: ${resistanceLevel.trim()}`);
+      }
+      if (isBike && powerWatts.trim() !== "") {
+        extraBikeTags.push(`Potencia: ${Math.round(Number(powerWatts))} W`);
+      }
+
+      const mergedNotes = [
+        notes.trim(),
+        extraBikeTags.length > 0 ? `[${extraBikeTags.join(" · ")}]` : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
 
       // logEnduranceActivity inserta en completed_activities SIN enviar session_load
       // y actualiza planned_sessions.status = 'completed'.
@@ -160,6 +221,7 @@ export function CompleteWorkoutModal({
         duration_min: parsedDuration,
         distance_km: distanceKm,
         elevation_gain_m: null,
+        avg_speed_kmh: parsedSpeed,
         avg_cadence: parsedCadence,
         avg_hr: parsedHr,
         max_hr: null,
@@ -168,7 +230,7 @@ export function CompleteWorkoutModal({
         swim_environment:
           session.discipline === "swim" && swimEnv ? swimEnv : null,
         rpe: Math.round(rpe),
-        notes: notes.trim() || null,
+        notes: mergedNotes || null,
         planned_session_id: session.id,
       });
 
@@ -275,19 +337,36 @@ export function CompleteWorkoutModal({
                     htmlFor="cw-duration"
                     className="mb-1.5 block text-xs font-medium text-foreground"
                   >
-                    Duración real (min) <span className="text-primary">*</span>
+                    {isBike ? "TIME · Tiempo total (min / seg)" : "Duración real (min)"}{" "}
+                    <span className="text-primary">*</span>
                   </label>
-                  <Input
-                    id="cw-duration"
-                    type="number"
-                    min={1}
-                    max={720}
-                    step={1}
-                    required
-                    placeholder="Ej. 45"
-                    value={durationMin}
-                    onChange={(e) => setDurationMin(e.target.value)}
-                  />
+                  <div className="flex items-center gap-2">
+                    <Input
+                      id="cw-duration"
+                      type="number"
+                      min={1}
+                      max={720}
+                      step={1}
+                      required
+                      placeholder="Ej. 45"
+                      value={durationMin}
+                      onChange={(e) => setDurationMin(e.target.value)}
+                    />
+                    {isBike && (
+                      <Input
+                        id="cw-duration-sec"
+                        type="number"
+                        min={0}
+                        max={59}
+                        step={1}
+                        aria-label="Segundos adicionales"
+                        placeholder="00 s"
+                        value={durationSec}
+                        onChange={(e) => setDurationSec(e.target.value)}
+                        className="w-24 shrink-0"
+                      />
+                    )}
+                  </div>
                 </div>
 
                 {!isGym && (
@@ -298,14 +377,16 @@ export function CompleteWorkoutModal({
                     >
                       {isSwim
                         ? "Distancia real (metros)"
-                        : "Distancia real (km)"}
+                        : isBike
+                          ? "DIST · Distancia (km)"
+                          : "Distancia real (km)"}
                     </label>
                     <Input
                       id="cw-distance"
                       type="number"
                       min={0}
                       step={isSwim ? 25 : 0.01}
-                      placeholder={isSwim ? "Ej. 1500" : "Ej. 10"}
+                      placeholder={isSwim ? "Ej. 1500" : isBike ? "Ej. 22.5" : "Ej. 10"}
                       value={distanceInput}
                       onChange={(e) => setDistanceInput(e.target.value)}
                     />
@@ -320,6 +401,113 @@ export function CompleteWorkoutModal({
                   </div>
                 )}
               </div>
+
+              {/* Métricas prioritarias Evolution Pro para Ciclismo */}
+              {isBike && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-lg border border-border bg-secondary/40 p-3.5">
+                  <div>
+                    <label
+                      htmlFor="cw-cadence"
+                      className="mb-1.5 block text-[11px] font-medium text-foreground"
+                    >
+                      RPM · Cadencia media
+                    </label>
+                    <Input
+                      id="cw-cadence"
+                      type="number"
+                      min={1}
+                      max={200}
+                      step={1}
+                      placeholder="88"
+                      value={avgCadence}
+                      onChange={(e) => setAvgCadence(e.target.value)}
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="cw-speed"
+                      className="mb-1.5 block text-[11px] font-medium text-foreground"
+                    >
+                      SPEED · Vel. (km/h)
+                    </label>
+                    <Input
+                      id="cw-speed"
+                      type="number"
+                      min={0}
+                      max={90}
+                      step={0.1}
+                      placeholder={autoBikeSpeed ? `${autoBikeSpeed} auto` : "30.0"}
+                      value={avgSpeedKmh}
+                      onChange={(e) => setAvgSpeedKmh(e.target.value)}
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="cw-calories"
+                      className="mb-1.5 block text-[11px] font-medium text-foreground"
+                    >
+                      CAL · Calorías (kcal)
+                    </label>
+                    <Input
+                      id="cw-calories"
+                      type="number"
+                      min={0}
+                      step={1}
+                      placeholder="420"
+                      value={caloriesKcal}
+                      onChange={(e) => setCaloriesKcal(e.target.value)}
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="cw-resistance"
+                      className="mb-1.5 block text-[11px] font-medium text-foreground"
+                    >
+                      Resistencia percibida
+                    </label>
+                    <Input
+                      id="cw-resistance"
+                      type="text"
+                      placeholder="Ej. Nivel 6"
+                      value={resistanceLevel}
+                      onChange={(e) => setResistanceLevel(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="col-span-2 sm:col-span-4 flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border/60">
+                    <div className="flex items-center gap-2">
+                      <label
+                        htmlFor="cw-bike-type"
+                        className="text-[11px] font-medium text-muted-foreground"
+                      >
+                        Bicicleta:
+                      </label>
+                      <select
+                        id="cw-bike-type"
+                        value={bikeType}
+                        onChange={(e) =>
+                          setBikeType(e.target.value as BikeType | "")
+                        }
+                        className="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      >
+                        {BIKE_TYPE_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {autoBikeSpeed && avgSpeedKmh.trim() === "" && (
+                      <span className="font-mono text-[11px] text-primary tabular-nums">
+                        Vel. calculada: {autoBikeSpeed} km/h
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* RPE entero 1-10 */}
               <div className="rounded-lg border border-border bg-secondary/40 p-3.5 space-y-2">
@@ -356,103 +544,120 @@ export function CompleteWorkoutModal({
               </div>
 
               {/* Campos opcionales reales según disciplina */}
-              <div className={cn("grid gap-3", !isGym && "sm:grid-cols-2")}>
-                <div>
-                  <label
-                    htmlFor="cw-hr"
-                    className="mb-1.5 block text-xs font-medium text-muted-foreground"
-                  >
-                    FC promedio (ppm · opcional)
-                  </label>
-                  <Input
-                    id="cw-hr"
-                    type="number"
-                    min={30}
-                    max={240}
-                    step={1}
-                    placeholder="Opcional"
-                    value={avgHr}
-                    onChange={(e) => setAvgHr(e.target.value)}
-                  />
-                </div>
-
-                {(session.discipline === "run" ||
-                  session.discipline === "bike" ||
-                  session.discipline === "brick") && (
+              {isBike ? (
+                <details className="rounded-lg border border-border bg-secondary/25 px-3.5 py-2.5 text-xs">
+                  <summary className="cursor-pointer select-none font-medium text-muted-foreground hover:text-foreground">
+                    Métricas opcionales exteriores / Strava (FC promedio, Potencia W)
+                  </summary>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="cw-hr"
+                        className="mb-1.5 block text-xs font-medium text-muted-foreground"
+                      >
+                        FC promedio (ppm · opcional)
+                      </label>
+                      <Input
+                        id="cw-hr"
+                        type="number"
+                        min={30}
+                        max={240}
+                        step={1}
+                        placeholder="Opcional"
+                        value={avgHr}
+                        onChange={(e) => setAvgHr(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="cw-power"
+                        className="mb-1.5 block text-xs font-medium text-muted-foreground"
+                      >
+                        Potencia media (W · opcional)
+                      </label>
+                      <Input
+                        id="cw-power"
+                        type="number"
+                        min={1}
+                        max={1500}
+                        step={1}
+                        placeholder="Opcional"
+                        value={powerWatts}
+                        onChange={(e) => setPowerWatts(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                </details>
+              ) : (
+                <div className={cn("grid gap-3", !isGym && "sm:grid-cols-2")}>
                   <div>
                     <label
-                      htmlFor="cw-cadence"
+                      htmlFor="cw-hr"
                       className="mb-1.5 block text-xs font-medium text-muted-foreground"
                     >
-                      {session.discipline === "bike"
-                        ? "Cadencia media (rpm · opcional)"
-                        : "Cadencia media (spm · opcional)"}
+                      FC promedio (ppm · opcional)
                     </label>
                     <Input
-                      id="cw-cadence"
+                      id="cw-hr"
                       type="number"
-                      min={1}
-                      max={260}
+                      min={30}
+                      max={240}
                       step={1}
                       placeholder="Opcional"
-                      value={avgCadence}
-                      onChange={(e) => setAvgCadence(e.target.value)}
+                      value={avgHr}
+                      onChange={(e) => setAvgHr(e.target.value)}
                     />
                   </div>
-                )}
 
-                {session.discipline === "bike" && (
-                  <div className="sm:col-span-2">
-                    <label
-                      htmlFor="cw-bike-type"
-                      className="mb-1.5 block text-xs font-medium text-muted-foreground"
-                    >
-                      Tipo de bicicleta (opcional)
-                    </label>
-                    <select
-                      id="cw-bike-type"
-                      value={bikeType}
-                      onChange={(e) =>
-                        setBikeType(e.target.value as BikeType | "")
-                      }
-                      className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    >
-                      <option value="">Sin especificar</option>
-                      {BIKE_TYPE_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
+                  {(session.discipline === "run" ||
+                    session.discipline === "brick") && (
+                    <div>
+                      <label
+                        htmlFor="cw-cadence"
+                        className="mb-1.5 block text-xs font-medium text-muted-foreground"
+                      >
+                        Cadencia media (spm · opcional)
+                      </label>
+                      <Input
+                        id="cw-cadence"
+                        type="number"
+                        min={1}
+                        max={260}
+                        step={1}
+                        placeholder="Opcional"
+                        value={avgCadence}
+                        onChange={(e) => setAvgCadence(e.target.value)}
+                      />
+                    </div>
+                  )}
 
-                {session.discipline === "swim" && (
-                  <div>
-                    <label
-                      htmlFor="cw-swim-env"
-                      className="mb-1.5 block text-xs font-medium text-muted-foreground"
-                    >
-                      Entorno de natación (opcional)
-                    </label>
-                    <select
-                      id="cw-swim-env"
-                      value={swimEnv}
-                      onChange={(e) =>
-                        setSwimEnv(e.target.value as SwimEnvironment | "")
-                      }
-                      className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    >
-                      <option value="">Sin especificar</option>
-                      {SWIM_ENV_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </div>
+                  {session.discipline === "swim" && (
+                    <div>
+                      <label
+                        htmlFor="cw-swim-env"
+                        className="mb-1.5 block text-xs font-medium text-muted-foreground"
+                      >
+                        Entorno de natación (opcional)
+                      </label>
+                      <select
+                        id="cw-swim-env"
+                        value={swimEnv}
+                        onChange={(e) =>
+                          setSwimEnv(e.target.value as SwimEnvironment | "")
+                        }
+                        className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      >
+                        <option value="">Sin especificar</option>
+                        {SWIM_ENV_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div>
                 <label
@@ -466,7 +671,7 @@ export function CompleteWorkoutModal({
                   rows={3}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Sensaciones durante la sesión, ejercicios clave, cargas o molestias..."
+                  placeholder="Sensaciones durante la sesión, nivel de resistencia, cadencia o molestias..."
                 />
               </div>
             </>

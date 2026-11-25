@@ -31,6 +31,7 @@ export interface LogEndurancePayload {
   duration_min: number;
   distance_km: number | null;
   elevation_gain_m: number | null;
+  avg_speed_kmh?: number | null;
   avg_cadence: number | null;
   avg_hr: number | null;
   max_hr: number | null;
@@ -150,9 +151,17 @@ export async function logEnduranceActivity(
       ? computePaceSecPerKm(durationMin, distanceKm)
       : null;
 
+  const manualSpeedKmh =
+    payload.avg_speed_kmh !== null &&
+    payload.avg_speed_kmh !== undefined &&
+    !Number.isNaN(Number(payload.avg_speed_kmh)) &&
+    Number(payload.avg_speed_kmh) > 0
+      ? Math.round(Number(payload.avg_speed_kmh) * 100) / 100
+      : null;
+
   const avgSpeedKmh =
     payload.discipline === "bike"
-      ? computeSpeedKmh(durationMin, distanceKm)
+      ? manualSpeedKmh ?? computeSpeedKmh(durationMin, distanceKm)
       : null;
 
   try {

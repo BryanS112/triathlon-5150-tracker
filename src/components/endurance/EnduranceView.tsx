@@ -139,11 +139,16 @@ export function EnduranceView({
   const [notes, setNotes] = React.useState("");
 
   // Campos específicos por disciplina
+  const [durationSec, setDurationSec] = React.useState("");
   const [distanceKm, setDistanceKm] = React.useState("");
   const [swimMeters, setSwimMeters] = React.useState("");
   const [elevationGainM, setElevationGainM] = React.useState("");
   const [avgCadence, setAvgCadence] = React.useState("");
-  const [bikeType, setBikeType] = React.useState<BikeType>("mtb");
+  const [avgSpeedKmh, setAvgSpeedKmh] = React.useState("");
+  const [caloriesKcal, setCaloriesKcal] = React.useState("");
+  const [resistanceLevel, setResistanceLevel] = React.useState("");
+  const [powerWatts, setPowerWatts] = React.useState("");
+  const [bikeType, setBikeType] = React.useState<BikeType>("stationary");
   const [swimEnvironment, setSwimEnvironment] =
     React.useState<SwimEnvironment>("pool");
 
@@ -324,16 +329,57 @@ export function EnduranceView({
 
     setIsSaving(true);
     try {
+      const parsedMinInt = Number.parseInt(durationMin, 10) || 0;
+      const parsedSecInt =
+        discipline === "bike" && durationSec.trim() !== ""
+          ? Math.min(59, Math.max(0, Number.parseInt(durationSec, 10) || 0))
+          : 0;
+      const finalDurationMin =
+        discipline === "bike" && parsedSecInt > 0
+          ? Math.max(1, Math.round(parsedMinInt + parsedSecInt / 60))
+          : effectiveDurationMin;
+
+      const manualSpeed =
+        discipline === "bike" &&
+        avgSpeedKmh.trim() !== "" &&
+        !Number.isNaN(Number.parseFloat(avgSpeedKmh))
+          ? Math.round(Number.parseFloat(avgSpeedKmh) * 100) / 100
+          : null;
+
+      const extraBikeTags: string[] = [];
+      if (discipline === "bike" && parsedSecInt > 0) {
+        extraBikeTags.push(
+          `TIME ${parsedMinInt}:${String(parsedSecInt).padStart(2, "0")}`
+        );
+      }
+      if (discipline === "bike" && caloriesKcal.trim() !== "") {
+        extraBikeTags.push(`CAL ${Math.round(Number(caloriesKcal))} kcal`);
+      }
+      if (discipline === "bike" && resistanceLevel.trim() !== "") {
+        extraBikeTags.push(`Resistencia: ${resistanceLevel.trim()}`);
+      }
+      if (discipline === "bike" && powerWatts.trim() !== "") {
+        extraBikeTags.push(`Potencia: ${Math.round(Number(powerWatts))} W`);
+      }
+
+      const mergedNotes = [
+        notes.trim(),
+        extraBikeTags.length > 0 ? `[${extraBikeTags.join(" · ")}]` : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+
       const res = await logEnduranceActivity({
         activity_date: activityDate,
         discipline,
         title: finalTitle,
-        duration_min: effectiveDurationMin,
+        duration_min: finalDurationMin,
         distance_km: effectiveDistanceKm,
         elevation_gain_m:
           elevationGainM.trim() !== ""
             ? Number.parseInt(elevationGainM, 10)
             : null,
+        avg_speed_kmh: manualSpeed,
         avg_cadence:
           avgCadence.trim() !== "" ? Number.parseInt(avgCadence, 10) : null,
         avg_hr: avgHr.trim() !== "" ? Number.parseInt(avgHr, 10) : null,
@@ -341,7 +387,7 @@ export function EnduranceView({
         bike_type: discipline === "bike" ? bikeType : null,
         swim_environment: discipline === "swim" ? swimEnvironment : null,
         rpe: rpeVal,
-        notes: notes.trim() || null,
+        notes: mergedNotes || null,
         planned_session_id: plannedSessionId || null,
         brick_segments: brickSegments,
       });
@@ -360,10 +406,15 @@ export function EnduranceView({
         setPlannedSessionId("");
       }
       setTitle("");
+      setDurationSec("");
       setDistanceKm("");
       setSwimMeters("");
       setElevationGainM("");
       setAvgCadence("");
+      setAvgSpeedKmh("");
+      setCaloriesKcal("");
+      setResistanceLevel("");
+      setPowerWatts("");
       setAvgHr("");
       setMaxHr("");
       setNotes("");
@@ -407,6 +458,9 @@ export function EnduranceView({
         tsbSeries={tsbSeries}
         weekRunKm={weekRunKm}
         volumeDistribution={volumeDistribution}
+        plannedBikeSession={
+          plannedOptions.find((s) => s.discipline === "bike") ?? null
+        }
         onSelectDiscipline={(d) => setDiscipline(d)}
       />
 
@@ -529,17 +583,38 @@ export function EnduranceView({
             <div className="grid grid-cols-2 gap-2">
               {discipline !== "brick" ? (
                 <div className="space-y-1.5">
-                  <Label htmlFor="endurance-duration">Duración (min) *</Label>
-                  <Input
-                    id="endurance-duration"
-                    type="number"
-                    min={1}
-                    step={1}
-                    value={durationMin}
-                    onChange={(e) => setDurationMin(e.target.value)}
-                    required
-                    disabled={isSaving}
-                  />
+                  <Label htmlFor="endurance-duration">
+                    {discipline === "bike"
+                      ? "TIME · Min / Seg *"
+                      : "Duración (min) *"}
+                  </Label>
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      id="endurance-duration"
+                      type="number"
+                      min={1}
+                      step={1}
+                      value={durationMin}
+                      onChange={(e) => setDurationMin(e.target.value)}
+                      required
+                      disabled={isSaving}
+                    />
+                    {discipline === "bike" && (
+                      <Input
+                        id="endurance-duration-sec"
+                        type="number"
+                        min={0}
+                        max={59}
+                        step={1}
+                        aria-label="Segundos adicionales"
+                        placeholder="00 s"
+                        value={durationSec}
+                        onChange={(e) => setDurationSec(e.target.value)}
+                        disabled={isSaving}
+                        className="w-16 shrink-0"
+                      />
+                    )}
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-1.5">
@@ -612,9 +687,9 @@ export function EnduranceView({
             </div>
           )}
 
-          {/* SECCIÓN ESPECÍFICA: CICLISMO */}
+          {/* SECCIÓN ESPECÍFICA: CICLISMO (Evolution Pro / Ruta / MTB) */}
           {discipline === "bike" && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 rounded-xl border border-border bg-muted/30 p-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 rounded-xl border border-border bg-muted/30 p-3.5">
               <div className="space-y-1.5">
                 <Label htmlFor="bike-type">Tipo de bicicleta</Label>
                 <select
@@ -624,48 +699,76 @@ export function EnduranceView({
                   disabled={isSaving}
                   className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <option value="mtb">MTB</option>
-                  <option value="stationary">Estática / Rodillo</option>
+                  <option value="stationary">Estática / Evolution Pro</option>
                   <option value="road">Ruta</option>
+                  <option value="mtb">MTB</option>
                 </select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="bike-distance">Distancia (km)</Label>
+                <Label htmlFor="bike-distance">DIST · Distancia (km)</Label>
                 <Input
                   id="bike-distance"
                   type="number"
                   inputMode="decimal"
                   min={0}
                   step={0.1}
-                  placeholder="32.5"
+                  placeholder="22.5"
                   value={distanceKm}
                   onChange={(e) => setDistanceKm(e.target.value)}
                   disabled={isSaving}
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="bike-elevation">Desnivel + (m)</Label>
-                <Input
-                  id="bike-elevation"
-                  type="number"
-                  min={0}
-                  step={1}
-                  placeholder="420"
-                  value={elevationGainM}
-                  onChange={(e) => setElevationGainM(e.target.value)}
-                  disabled={isSaving}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="bike-cadence">Cadencia media (rpm)</Label>
+                <Label htmlFor="bike-cadence">RPM · Cadencia media</Label>
                 <Input
                   id="bike-cadence"
                   type="number"
                   min={0}
                   step={1}
-                  placeholder="85"
+                  placeholder="88"
                   value={avgCadence}
                   onChange={(e) => setAvgCadence(e.target.value)}
+                  disabled={isSaving}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="bike-speed">SPEED · Vel. media (km/h)</Label>
+                <Input
+                  id="bike-speed"
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  max={90}
+                  step={0.1}
+                  placeholder={liveBikeSpeed ? `${liveBikeSpeed} (auto)` : "30.0"}
+                  value={avgSpeedKmh}
+                  onChange={(e) => setAvgSpeedKmh(e.target.value)}
+                  disabled={isSaving}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="bike-calories">CAL · Calorías (kcal)</Label>
+                <Input
+                  id="bike-calories"
+                  type="number"
+                  min={0}
+                  step={1}
+                  placeholder="420"
+                  value={caloriesKcal}
+                  onChange={(e) => setCaloriesKcal(e.target.value)}
+                  disabled={isSaving}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="bike-resistance">
+                  Nivel de resistencia percibida
+                </Label>
+                <Input
+                  id="bike-resistance"
+                  type="text"
+                  placeholder="Ej. Nivel 6 · Moderada"
+                  value={resistanceLevel}
+                  onChange={(e) => setResistanceLevel(e.target.value)}
                   disabled={isSaving}
                 />
               </div>
@@ -897,62 +1000,153 @@ export function EnduranceView({
             )}
           </div>
 
-          {/* Frecuencia cardíaca y vinculación con calendario */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="endurance-avghr">FC media (ppm)</Label>
-              <Input
-                id="endurance-avghr"
-                type="number"
-                min={30}
-                max={230}
-                step={1}
-                placeholder="148"
-                value={avgHr}
-                onChange={(e) => setAvgHr(e.target.value)}
-                disabled={isSaving}
-              />
-            </div>
+          {/* Frecuencia cardíaca / métricas exteriores opcionales y vinculación con calendario */}
+          {discipline === "bike" ? (
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="endurance-planned"
+                  className="inline-flex items-center gap-1.5"
+                >
+                  <CalendarCheck className="size-3.5 text-muted-foreground" />
+                  <span>Vincular sesión planificada</span>
+                </Label>
+                <select
+                  id="endurance-planned"
+                  value={plannedSessionId}
+                  onChange={(e) => setPlannedSessionId(e.target.value)}
+                  disabled={isSaving}
+                  className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <option value="">Sin vincular al calendario</option>
+                  {plannedOptions.map((ps) => (
+                    <option key={ps.id} value={ps.id}>
+                      {formatShortDateES(ps.scheduled_date)} — {ps.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="endurance-maxhr">FC máxima (ppm)</Label>
-              <Input
-                id="endurance-maxhr"
-                type="number"
-                min={30}
-                max={240}
-                step={1}
-                placeholder="172"
-                value={maxHr}
-                onChange={(e) => setMaxHr(e.target.value)}
-                disabled={isSaving}
-              />
+              <details className="rounded-xl border border-border bg-muted/20 px-3.5 py-2.5 text-xs">
+                <summary className="cursor-pointer select-none font-medium text-muted-foreground hover:text-foreground">
+                  Métricas opcionales exteriores / Strava (FC, Desnivel +, Potencia W)
+                </summary>
+                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="endurance-avghr">FC media (ppm)</Label>
+                    <Input
+                      id="endurance-avghr"
+                      type="number"
+                      min={30}
+                      max={230}
+                      step={1}
+                      placeholder="Opcional"
+                      value={avgHr}
+                      onChange={(e) => setAvgHr(e.target.value)}
+                      disabled={isSaving}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="endurance-maxhr">FC máxima (ppm)</Label>
+                    <Input
+                      id="endurance-maxhr"
+                      type="number"
+                      min={30}
+                      max={240}
+                      step={1}
+                      placeholder="Opcional"
+                      value={maxHr}
+                      onChange={(e) => setMaxHr(e.target.value)}
+                      disabled={isSaving}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="bike-elevation">Desnivel + (m)</Label>
+                    <Input
+                      id="bike-elevation"
+                      type="number"
+                      min={0}
+                      step={1}
+                      placeholder="Opcional"
+                      value={elevationGainM}
+                      onChange={(e) => setElevationGainM(e.target.value)}
+                      disabled={isSaving}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="bike-power">Potencia media (W)</Label>
+                    <Input
+                      id="bike-power"
+                      type="number"
+                      min={1}
+                      max={1500}
+                      step={1}
+                      placeholder="Opcional"
+                      value={powerWatts}
+                      onChange={(e) => setPowerWatts(e.target.value)}
+                      disabled={isSaving}
+                    />
+                  </div>
+                </div>
+              </details>
             </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="endurance-avghr">FC media (ppm)</Label>
+                <Input
+                  id="endurance-avghr"
+                  type="number"
+                  min={30}
+                  max={230}
+                  step={1}
+                  placeholder="148"
+                  value={avgHr}
+                  onChange={(e) => setAvgHr(e.target.value)}
+                  disabled={isSaving}
+                />
+              </div>
 
-            <div className="space-y-1.5">
-              <Label
-                htmlFor="endurance-planned"
-                className="inline-flex items-center gap-1.5"
-              >
-                <CalendarCheck className="size-3.5 text-muted-foreground" />
-                <span>Vincular sesión planificada</span>
-              </Label>
-              <select
-                id="endurance-planned"
-                value={plannedSessionId}
-                onChange={(e) => setPlannedSessionId(e.target.value)}
-                disabled={isSaving}
-                className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <option value="">Sin vincular al calendario</option>
-                {plannedOptions.map((ps) => (
-                  <option key={ps.id} value={ps.id}>
-                    {formatShortDateES(ps.scheduled_date)} — {ps.title}
-                  </option>
-                ))}
-              </select>
+              <div className="space-y-1.5">
+                <Label htmlFor="endurance-maxhr">FC máxima (ppm)</Label>
+                <Input
+                  id="endurance-maxhr"
+                  type="number"
+                  min={30}
+                  max={240}
+                  step={1}
+                  placeholder="172"
+                  value={maxHr}
+                  onChange={(e) => setMaxHr(e.target.value)}
+                  disabled={isSaving}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="endurance-planned"
+                  className="inline-flex items-center gap-1.5"
+                >
+                  <CalendarCheck className="size-3.5 text-muted-foreground" />
+                  <span>Vincular sesión planificada</span>
+                </Label>
+                <select
+                  id="endurance-planned"
+                  value={plannedSessionId}
+                  onChange={(e) => setPlannedSessionId(e.target.value)}
+                  disabled={isSaving}
+                  className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <option value="">Sin vincular al calendario</option>
+                  {plannedOptions.map((ps) => (
+                    <option key={ps.id} value={ps.id}>
+                      {formatShortDateES(ps.scheduled_date)} — {ps.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Notas */}
           <div className="space-y-1.5">

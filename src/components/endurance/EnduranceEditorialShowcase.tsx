@@ -20,7 +20,11 @@ import {
   XAxis,
 } from "recharts";
 import { cn } from "@/lib/utils";
-import type { CompletedActivity, TrainingPhase } from "@/types/database";
+import type {
+  CompletedActivity,
+  PlannedSession,
+  TrainingPhase,
+} from "@/types/database";
 
 type DisciplineFilter = "all" | "bike" | "run" | "swim";
 
@@ -44,6 +48,7 @@ interface EnduranceEditorialShowcaseProps {
     swimPct: number;
     swimHoursLabel: string;
   };
+  plannedBikeSession?: PlannedSession | null;
   onSelectDiscipline?: (discipline: "run" | "bike" | "swim") => void;
 }
 
@@ -61,6 +66,7 @@ export function EnduranceEditorialShowcase({
   tsbSeries,
   weekRunKm,
   volumeDistribution,
+  plannedBikeSession = null,
   onSelectDiscipline,
 }: EnduranceEditorialShowcaseProps) {
   const [filter, setFilter] = React.useState<DisciplineFilter>("all");
@@ -70,13 +76,18 @@ export function EnduranceEditorialShowcase({
   const runActs = activities.filter((a) => a.discipline === "run");
   const swimActs = activities.filter((a) => a.discipline === "swim");
 
+  const bikeTargetDist =
+    plannedBikeSession?.target_distance_km != null
+      ? Number(plannedBikeSession.target_distance_km).toFixed(1)
+      : "40.0";
+
   const avgBikeSpeed =
     bikeActs.filter((a) => a.avg_speed_kmh).length > 0
       ? (
           bikeActs.reduce((acc, a) => acc + Number(a.avg_speed_kmh ?? 0), 0) /
           bikeActs.filter((a) => a.avg_speed_kmh).length
         ).toFixed(1)
-      : "34.5";
+      : null;
 
   const avgBikeCadence =
     bikeActs.filter((a) => a.avg_cadence).length > 0
@@ -85,6 +96,19 @@ export function EnduranceEditorialShowcase({
             bikeActs.filter((a) => a.avg_cadence).length
         )
       : null;
+
+  const avgBikeRpe =
+    bikeActs.filter((a) => a.rpe).length > 0
+      ? (
+          bikeActs.reduce((acc, a) => acc + Number(a.rpe ?? 0), 0) /
+          bikeActs.filter((a) => a.rpe).length
+        ).toFixed(1)
+      : null;
+
+  const bikeTargetRpe =
+    plannedBikeSession?.target_rpe != null
+      ? String(plannedBikeSession.target_rpe)
+      : avgBikeRpe ?? "6";
 
   const avgRunPaceSec =
     runActs.filter((a) => a.avg_pace_sec_km).length > 0
@@ -244,38 +268,49 @@ export function EnduranceEditorialShowcase({
                   </span>
                 </div>
 
-                {/* 3 KPIs */}
-                <div className="grid grid-cols-3 gap-2.5">
-                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3.5">
+                {/* 4 KPIs reales (Evolution Pro & Ruta) */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3">
                     <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
                       DISTANCIA OBJ.
                     </p>
-                    <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
-                      40.0{" "}
+                    <p className="mt-1.5 font-display text-lg font-semibold text-[#e6e7ee] tabular-nums">
+                      {bikeTargetDist}{" "}
                       <span className="text-xs font-normal text-[#8f96a3]">
                         km
                       </span>
                     </p>
                   </div>
-                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3.5">
+                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3">
                     <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
-                      POTENCIA EST.
+                      CADENCIA OBJ.
                     </p>
-                    <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
-                      205{" "}
+                    <p className="mt-1.5 font-display text-lg font-semibold text-[#e6e7ee] tabular-nums">
+                      {avgBikeCadence ?? "85–92"}{" "}
                       <span className="text-xs font-normal text-[#8f96a3]">
-                        W NP
+                        rpm
                       </span>
                     </p>
                   </div>
-                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3.5">
+                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3">
                     <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
                       VEL. PROMEDIO
                     </p>
-                    <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
-                      {avgBikeSpeed}{" "}
+                    <p className="mt-1.5 font-display text-lg font-semibold text-[#e6e7ee] tabular-nums">
+                      {avgBikeSpeed ?? "—"}{" "}
                       <span className="text-xs font-normal text-[#8f96a3]">
                         km/h
+                      </span>
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3">
+                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                      RPE OBJETIVO
+                    </p>
+                    <p className="mt-1.5 font-display text-lg font-semibold text-[#c7b59d] tabular-nums">
+                      {bikeTargetRpe}
+                      <span className="text-xs font-normal text-[#8f96a3]">
+                        /10
                       </span>
                     </p>
                   </div>
@@ -286,26 +321,30 @@ export function EnduranceEditorialShowcase({
                   <div className="rounded-xl border border-white/5 bg-[#181c24]/70 p-3.5 space-y-1">
                     <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#8f96a3]">
                       <Gauge className="size-3 text-[#c7b59d]" />
-                      CADENCIA ÓPTIMA
+                      CADENCIA OBJETIVO (85–92 RPM)
                     </div>
                     <p className="font-display text-sm font-semibold text-[#e6e7ee] tabular-nums">
-                      {avgBikeCadence ? `${avgBikeCadence} rpm promedio` : "88 – 92 rpm"}
+                      {avgBikeCadence
+                        ? `Media real: ${avgBikeCadence} rpm`
+                        : "Rango óptimo 85 – 92 rpm"}
                     </p>
                     <p className="text-[11px] text-[#8f96a3]">
-                      Sostenimiento en acople aero 80%+ del trayecto
+                      Control en bicicleta estática Evolution Pro y ruta
                     </p>
                   </div>
 
                   <div className="rounded-xl border border-white/5 bg-[#181c24]/70 p-3.5 space-y-1">
                     <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#8f96a3]">
                       <Wind className="size-3 text-[#7fa088]" />
-                      EFICIENCIA AERÓBICA
+                      EFICIENCIA AERÓBICA (RPE)
                     </div>
                     <p className="font-display text-sm font-semibold text-[#e6e7ee]">
-                      Zona 2–3 Estable
+                      {avgBikeRpe
+                        ? `RPE medio real: ${avgBikeRpe}/10`
+                        : "Zona 2–3 · Esfuerzo Estable"}
                     </p>
                     <p className="text-[11px] text-[#8f96a3]">
-                      Desacoplamiento &lt; 5% en fondos de 60–90 min
+                      Basado en tiempo, distancia, RPM y resistencia percibida
                     </p>
                   </div>
                 </div>
@@ -313,7 +352,7 @@ export function EnduranceEditorialShowcase({
 
               <div className="flex items-center justify-between pt-3 border-t border-white/5 text-xs">
                 <span className="font-mono text-[#8f96a3]">
-                  • IF Proyectado: 0.82 · Zona Aeróbica
+                  • Evolution Pro · Cadencia 85–92 rpm · RPE {bikeTargetRpe}/10
                 </span>
                 <Link
                   href="/zones"

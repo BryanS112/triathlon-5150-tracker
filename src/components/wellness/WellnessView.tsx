@@ -110,10 +110,10 @@ function ScalePicker({
                 "h-11 rounded-lg border text-sm font-semibold tabular-nums transition-colors cursor-pointer",
                 selected
                   ? tone < 0.34
-                    ? "border-emerald-500 bg-emerald-500 text-white"
+                    ? "border-moss/40 bg-moss text-primary-foreground"
                     : tone < 0.67
-                    ? "border-amber-500 bg-amber-500 text-white"
-                    : "border-red-500 bg-red-500 text-white"
+                    ? "border-umber/40 bg-umber text-primary-foreground"
+                    : "border-burgundy/40 bg-burgundy text-primary-foreground"
                   : "border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground"
               )}
             >
@@ -263,11 +263,11 @@ export function WellnessView({ initialLogs, initialTodayISO }: WellnessViewProps
     <div className="space-y-6">
       {/* Encabezado */}
       <div className="flex items-center gap-3 border-b border-border pb-4">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary border border-primary/20">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/12 text-primary">
           <HeartPulse className="size-5" />
         </div>
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+          <h1 className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-foreground">
             Bienestar
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground">
@@ -279,7 +279,7 @@ export function WellnessView({ initialLogs, initialTodayISO }: WellnessViewProps
       {errorMessage && (
         <div
           role="alert"
-          className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+          className="flex items-center gap-2 rounded-xl border border-burgundy/30 bg-burgundy/12 px-4 py-3 text-sm text-burgundy"
         >
           <AlertCircle className="size-4 shrink-0" />
           <span>{errorMessage}</span>
@@ -288,7 +288,7 @@ export function WellnessView({ initialLogs, initialTodayISO }: WellnessViewProps
       {successMessage && (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-400"
+          className="flex items-center gap-2 rounded-xl border border-moss/30 bg-moss/12 px-4 py-3 text-sm text-moss"
         >
           <CheckCircle2 className="size-4 shrink-0" />
           <span>{successMessage}</span>

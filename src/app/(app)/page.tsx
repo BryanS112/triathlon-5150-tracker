@@ -12,6 +12,7 @@ import {
 } from "@/lib/date-utils";
 import { getTodayISO } from "@/lib/today";
 import { buildDashboardMetrics } from "@/lib/dashboard-metrics";
+import { calculateTrainingStreak } from "@/lib/streak-calculator";
 import { RaceHero } from "@/components/dashboard/RaceHero";
 import { TrainingAlerts } from "@/components/dashboard/TrainingAlerts";
 import { computeTrainingAlerts } from "@/lib/training-alerts";
@@ -22,6 +23,7 @@ import {
   LoadTrendChart,
   WeeklyVolumeChart,
 } from "@/components/dashboard/DashboardCharts";
+import { StreakBadge } from "@/components/ui/StreakBadge";
 import type {
   CompletedActivity,
   DailyWellness,
@@ -41,6 +43,7 @@ function DashboardSkeleton() {
   return (
     <div className="space-y-5 animate-pulse">
       <div className="h-28 rounded-xl bg-muted/60" />
+      <div className="h-24 rounded-xl bg-muted/50" />
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="h-44 rounded-xl bg-muted/50 lg:col-span-2" />
         <div className="h-44 rounded-xl bg-muted/50" />
@@ -70,9 +73,11 @@ async function DashboardContent() {
     toISODate(addDays(weekStart, 6)) > upcomingDays[2]
       ? toISODate(addDays(weekStart, 6))
       : upcomingDays[2];
-  const activitiesFromISO = toISODate(addDays(today, -55));
+  // 90 días hacia atrás para el motor de racha y las gráficas de 28/42 días
+  const historyFromISO = toISODate(addDays(today, -89));
 
-  let profile: Pick<Profile, "target_race_name" | "target_race_date"> | null = null;
+  let profile: Pick<Profile, "target_race_name" | "target_race_date"> | null =
+    null;
   let phases: TrainingPhase[] = [];
   let activities: CompletedActivity[] = [];
   let planned: PlannedSession[] = [];
@@ -105,13 +110,13 @@ async function DashboardContent() {
             .from("completed_activities")
             .select("*")
             .eq("user_id", user.id)
-            .gte("activity_date", activitiesFromISO)
+            .gte("activity_date", historyFromISO)
             .lte("activity_date", todayISO),
           supabase
             .from("planned_sessions")
             .select("*")
             .eq("user_id", user.id)
-            .gte("scheduled_date", weekStartISO)
+            .gte("scheduled_date", historyFromISO)
             .lte("scheduled_date", plannedEndISO)
             .order("scheduled_date", { ascending: true })
             .order("scheduled_time", { ascending: true, nullsFirst: false }),
@@ -160,11 +165,21 @@ async function DashboardContent() {
     phases.find((p) => p.start_date <= todayISO && p.end_date >= todayISO) ??
     null;
 
+  const weekEndISO = toISODate(addDays(weekStart, 6));
   const metrics = buildDashboardMetrics(
     activities,
-    planned.filter((p) => p.scheduled_date <= toISODate(addDays(weekStart, 6))),
+    planned.filter(
+      (p) => p.scheduled_date >= weekStartISO && p.scheduled_date <= weekEndISO
+    ),
     todayISO
   );
+
+  const streak = calculateTrainingStreak({
+    plannedSessions: planned,
+    completedActivities: activities,
+    todayISO,
+    weekStartISO,
+  });
 
   const todaySessions = planned.filter((p) => p.scheduled_date === todayISO);
   const upcoming = planned.filter(
@@ -182,6 +197,16 @@ async function DashboardContent() {
         phasesCount={phases.length}
       />
 
+      <StreakBadge
+        variant="banner"
+        showRuleNote
+        currentStreak={streak.currentStreak}
+        bestStreak={streak.bestStreak}
+        weeklyPercentage={streak.weeklyPercentage}
+        completedDaysThisWeek={streak.completedDaysThisWeek}
+        scheduledDaysThisWeek={streak.scheduledDaysThisWeek}
+      />
+
       <TrainingAlerts
         result={computeTrainingAlerts(activities, recentWellness, todayISO)}
       />
@@ -195,7 +220,10 @@ async function DashboardContent() {
       <WeekKpis kpis={metrics.week} />
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <LoadTrendChart data={metrics.loadTrend} hasData={metrics.hasAnyActivity} />
+        <LoadTrendChart
+          data={metrics.loadTrend}
+          hasData={metrics.hasAnyActivity}
+        />
         <WeeklyVolumeChart
           data={metrics.weeklyVolume}
           hasData={metrics.hasAnyActivity}

@@ -79,7 +79,7 @@ export function SessionCard({
   return (
     <article
       className={cn(
-        "group relative rounded-xl border border-border bg-card p-3.5 transition-all hover:border-foreground/20 shadow-2xs",
+        "group relative rounded-xl border border-border bg-card p-3.5 transition-colors hover:border-primary/25",
         session.status === "skipped" && "opacity-75",
         disabled && "pointer-events-none opacity-70"
       )}
@@ -89,13 +89,16 @@ export function SessionCard({
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge
             variant="outline"
-            className={cn("gap-1 font-medium px-2 py-0.5 text-[11px]", discipline.badgeClass)}
+            className={cn(
+              "gap-1 font-medium px-2 py-0.5 text-[11px]",
+              discipline.badgeClass
+            )}
           >
             <DisciplineIcon className="size-3" />
             <span>{discipline.shortLabel}</span>
           </Badge>
           {formattedTime && (
-            <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+            <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
               <Clock className="size-3" />
               {formattedTime}
             </span>
@@ -104,7 +107,10 @@ export function SessionCard({
 
         <Badge
           variant="outline"
-          className={cn("gap-1 font-medium px-2 py-0.5 text-[11px]", status.badgeClass)}
+          className={cn(
+            "gap-1 font-medium px-2 py-0.5 text-[11px]",
+            status.badgeClass
+          )}
         >
           <StatusIcon className="size-3" />
           <span>{status.label}</span>
@@ -114,7 +120,7 @@ export function SessionCard({
       {/* Título */}
       <h3
         className={cn(
-          "text-sm font-semibold text-foreground leading-snug",
+          "font-display text-sm font-semibold text-foreground leading-snug",
           session.status === "skipped" && "line-through text-muted-foreground"
         )}
       >
@@ -125,7 +131,7 @@ export function SessionCard({
       {(session.target_duration_min !== null ||
         session.target_distance_km !== null ||
         session.target_rpe !== null) && (
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
           {session.target_duration_min !== null && (
             <span className="inline-flex items-center gap-1">
               <Clock className="size-3.5 text-muted-foreground/80" />

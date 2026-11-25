@@ -105,7 +105,7 @@ export function AthleteProfileCard({ profile, recentWeights }: Props) {
               checked={confirmed}
               onChange={(e) => setConfirmed(e.target.checked)}
               disabled={pending}
-              className="size-4 accent-[#ea580c]"
+              className="size-4 accent-primary"
             />
             Peso confirmado con báscula
           </label>

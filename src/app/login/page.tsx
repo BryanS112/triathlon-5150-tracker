@@ -88,15 +88,15 @@ export default function LoginPage() {
 
       <div className="w-full max-w-md space-y-6">
         {/* Identidad de marca deportiva */}
-        <div className="flex flex-col items-center text-center space-y-2">
-          <div className="flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
+        <div className="flex flex-col items-center text-center space-y-2.5">
+          <div className="flex size-12 items-center justify-center rounded-xl border border-champagne/25 bg-champagne/12 text-champagne">
             <Flame className="size-6" />
           </div>
           <div className="space-y-1">
-            <span className="inline-block text-xs font-semibold uppercase tracking-widest text-primary">
+            <span className="inline-block text-[11px] font-semibold uppercase tracking-[0.2em] text-primary">
               Preparación Triatlón
             </span>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">
               5150 Cartagena Tracker
             </h1>
             <p className="text-sm text-muted-foreground">
@@ -106,9 +106,9 @@ export default function LoginPage() {
         </div>
 
         {/* Tarjeta de inicio de sesión */}
-        <Card className="border-border shadow-sm">
+        <Card className="border-border">
           <CardHeader className="space-y-1 pb-4">
-            <CardTitle className="text-lg">Iniciar sesión</CardTitle>
+            <CardTitle className="font-display text-lg">Iniciar sesión</CardTitle>
             <CardDescription>
               Ingresa con tu cuenta de atleta para acceder al panel de entrenamiento.
             </CardDescription>
@@ -119,7 +119,7 @@ export default function LoginPage() {
               {errorMessage && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs font-medium text-destructive"
+                  className="flex items-start gap-2.5 rounded-lg border border-burgundy/30 bg-burgundy/12 p-3 text-xs font-medium text-burgundy"
                 >
                   <AlertCircle className="size-4 shrink-0 mt-0.5" />
                   <span>{errorMessage}</span>

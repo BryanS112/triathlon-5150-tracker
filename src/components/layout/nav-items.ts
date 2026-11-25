@@ -1,7 +1,6 @@
 import {
   LayoutDashboard,
   CalendarDays,
-  Dumbbell,
   Activity,
   HeartPulse,
   Sparkles,
@@ -30,13 +29,6 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/calendar",
     icon: CalendarDays,
     description: "Planificado vs. Realizado",
-  },
-  {
-    title: "Gimnasio",
-    shortTitle: "Gimnasio",
-    href: "/gym",
-    icon: Dumbbell,
-    description: "Rutina PPL + Upper/Lower y progresión",
   },
   {
     title: "Resistencia",

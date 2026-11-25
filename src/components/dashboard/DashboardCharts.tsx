@@ -51,12 +51,12 @@ export function LoadTrendChart({
 }) {
   const hasLoad = hasData && data.some((d) => d.daily > 0);
   return (
-    <Card className="p-4">
-      <div className="mb-3">
-        <h2 className="text-sm font-bold text-foreground">
+    <Card className="p-4 sm:p-5">
+      <div className="mb-3.5">
+        <h2 className="font-display text-sm font-semibold text-foreground">
           Tendencia de carga · últimos 28 días
         </h2>
-        <p className="text-[11px] text-muted-foreground">
+        <p className="mt-0.5 text-[11px] text-muted-foreground">
           Carga estimada (sRPE = RPE × minutos). Aguda: promedio 7 días · Crónica: promedio 28 días.
         </p>
       </div>
@@ -69,7 +69,11 @@ export function LoadTrendChart({
         <div className="h-64 w-full tabular-nums">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={data} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
-              <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
+              <CartesianGrid
+                stroke="var(--foreground)"
+                strokeOpacity={0.04}
+                vertical={false}
+              />
               <XAxis
                 dataKey="label"
                 tick={axisTick}
@@ -78,29 +82,32 @@ export function LoadTrendChart({
                 interval={3}
               />
               <YAxis tick={axisTick} tickLine={false} axisLine={false} />
-              <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "var(--muted)", opacity: 0.4 }} />
+              <Tooltip
+                contentStyle={tooltipStyle}
+                cursor={{ fill: "var(--muted)", opacity: 0.35 }}
+              />
               <Legend wrapperStyle={{ fontSize: 11 }} />
               <Bar
                 dataKey="daily"
                 name="Carga diaria"
                 fill="var(--muted-foreground)"
-                fillOpacity={0.35}
+                fillOpacity={0.28}
                 radius={[3, 3, 0, 0]}
               />
               <Line
                 type="monotone"
                 dataKey="acute"
                 name="Aguda (7 d)"
-                stroke="var(--primary)"
-                strokeWidth={2.25}
+                stroke="var(--tone-champagne)"
+                strokeWidth={1.5}
                 dot={false}
               />
               <Line
                 type="monotone"
                 dataKey="chronic"
                 name="Crónica (28 d)"
-                stroke="#0ea5e9"
-                strokeWidth={2.25}
+                stroke="var(--tone-slate)"
+                strokeWidth={1.5}
                 dot={false}
               />
             </ComposedChart>
@@ -118,15 +125,17 @@ export function WeeklyVolumeChart({
   data: WeeklyVolumePoint[];
   hasData: boolean;
 }) {
-  const hasVolume = hasData && data.some((d) => d.run + d.bike + d.swim + d.gym + d.brick > 0);
+  const hasVolume =
+    hasData &&
+    data.some((d) => d.run + d.bike + d.swim + d.gym + d.brick > 0);
   const showBrick = data.some((d) => d.brick > 0);
   return (
-    <Card className="p-4">
-      <div className="mb-3">
-        <h2 className="text-sm font-bold text-foreground">
+    <Card className="p-4 sm:p-5">
+      <div className="mb-3.5">
+        <h2 className="font-display text-sm font-semibold text-foreground">
           Volumen semanal por disciplina · 6 semanas
         </h2>
-        <p className="text-[11px] text-muted-foreground">
+        <p className="mt-0.5 text-[11px] text-muted-foreground">
           Minutos entrenados por semana (la etiqueta indica el lunes).
         </p>
       </div>
@@ -139,17 +148,30 @@ export function WeeklyVolumeChart({
         <div className="h-64 w-full tabular-nums">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
-              <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
+              <CartesianGrid
+                stroke="var(--foreground)"
+                strokeOpacity={0.04}
+                vertical={false}
+              />
               <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} />
               <YAxis tick={axisTick} tickLine={false} axisLine={false} />
-              <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "var(--muted)", opacity: 0.4 }} />
+              <Tooltip
+                contentStyle={tooltipStyle}
+                cursor={{ fill: "var(--muted)", opacity: 0.35 }}
+              />
               <Legend wrapperStyle={{ fontSize: 11 }} />
-              <Bar dataKey="run" name="Carrera" stackId="v" fill="#10b981" />
-              <Bar dataKey="bike" name="Ciclismo" stackId="v" fill="#f59e0b" />
-              <Bar dataKey="swim" name="Natación" stackId="v" fill="#0ea5e9" />
-              <Bar dataKey="gym" name="Gimnasio" stackId="v" fill="#f43f5e" />
+              <Bar dataKey="run" name="Carrera" stackId="v" fill="var(--tone-moss)" />
+              <Bar dataKey="bike" name="Ciclismo" stackId="v" fill="var(--tone-umber)" />
+              <Bar dataKey="swim" name="Natación" stackId="v" fill="var(--tone-slate)" />
+              <Bar dataKey="gym" name="Gimnasio" stackId="v" fill="var(--tone-champagne)" />
               {showBrick && (
-                <Bar dataKey="brick" name="Brick" stackId="v" fill="#fb923c" radius={[3, 3, 0, 0]} />
+                <Bar
+                  dataKey="brick"
+                  name="Brick"
+                  stackId="v"
+                  fill="var(--tone-burgundy)"
+                  radius={[3, 3, 0, 0]}
+                />
               )}
             </BarChart>
           </ResponsiveContainer>

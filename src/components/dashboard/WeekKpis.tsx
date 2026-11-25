@@ -10,7 +10,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { formatMinutes, type WeekKpis as WeekKpisData } from "@/lib/dashboard-metrics";
+import {
+  formatMinutes,
+  type WeekKpis as WeekKpisData,
+} from "@/lib/dashboard-metrics";
 
 interface KpiTileProps {
   label: string;
@@ -22,12 +25,12 @@ interface KpiTileProps {
 
 function KpiTile({ label, value, sub, icon: Icon, iconClass }: KpiTileProps) {
   return (
-    <Card className="p-3.5 transition-colors hover:border-foreground/20">
-      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+    <Card className="p-3.5 transition-colors hover:border-primary/25">
+      <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
         <Icon className={`size-3.5 ${iconClass ?? ""}`} />
         {label}
       </div>
-      <p className="mt-1.5 text-2xl font-bold leading-none tracking-tight tabular-nums text-foreground">
+      <p className="mt-2 font-display text-2xl font-semibold leading-none tracking-tight tabular-nums text-foreground">
         {value}
       </p>
       {sub && (
@@ -43,7 +46,7 @@ export function WeekKpis({ kpis }: { kpis: WeekKpisData }) {
   return (
     <section className="space-y-2.5">
       <div className="flex items-center justify-between">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <h2 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
           Semana actual (Lun–Dom)
         </h2>
         <Link
@@ -58,7 +61,7 @@ export function WeekKpis({ kpis }: { kpis: WeekKpisData }) {
         <KpiTile
           label="Cumplimiento"
           icon={CheckCircle2}
-          iconClass="text-emerald-500"
+          iconClass="text-moss"
           value={
             kpis.compliancePct !== null ? `${kpis.compliancePct}%` : "—"
           }
@@ -71,19 +74,20 @@ export function WeekKpis({ kpis }: { kpis: WeekKpisData }) {
         <KpiTile
           label="Tiempo entrenado"
           icon={Clock}
-          iconClass="text-primary"
+          iconClass="text-champagne"
           value={formatMinutes(kpis.totalMinutes)}
         />
         <KpiTile
           label="Carga 7 días"
           icon={Flame}
-          iconClass="text-primary"
+          iconClass="text-champagne"
           value={`${kpis.acuteLoad7d.toLocaleString("es-CO")}`}
           sub="Carga estimada (sRPE)"
         />
         <KpiTile
           label="Aguda : Crónica"
           icon={Flame}
+          iconClass="text-slate-tone"
           value={
             kpis.acuteChronicRatio !== null
               ? kpis.acuteChronicRatio.toFixed(2)
@@ -97,25 +101,25 @@ export function WeekKpis({ kpis }: { kpis: WeekKpisData }) {
         <KpiTile
           label="Carrera"
           icon={Footprints}
-          iconClass="text-emerald-500"
+          iconClass="text-moss"
           value={`${kpis.runKm} km`}
         />
         <KpiTile
           label="Ciclismo"
           icon={Bike}
-          iconClass="text-amber-500"
+          iconClass="text-umber"
           value={`${kpis.bikeKm} km`}
         />
         <KpiTile
           label="Natación"
           icon={Waves}
-          iconClass="text-sky-500"
+          iconClass="text-slate-tone"
           value={`${kpis.swimM.toLocaleString("es-CO")} m`}
         />
         <KpiTile
           label="Gimnasio"
           icon={Dumbbell}
-          iconClass="text-rose-500"
+          iconClass="text-champagne"
           value={`${kpis.gymSessions}`}
           sub={kpis.gymSessions === 1 ? "sesión" : "sesiones"}
         />

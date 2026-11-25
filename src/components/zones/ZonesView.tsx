@@ -29,11 +29,11 @@ export function ZonesView({ profile, zones, recentWeights }: Props) {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3 border-b border-border pb-4">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/12 text-primary">
           <Gauge className="size-5" />
         </div>
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+          <h1 className="font-display text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
             Perfil y Zonas
           </h1>
           <p className="text-xs text-muted-foreground sm:text-sm">
@@ -46,7 +46,9 @@ export function ZonesView({ profile, zones, recentWeights }: Props) {
 
       <Card className="p-4 space-y-4">
         <div>
-          <h2 className="text-sm font-semibold text-foreground">Zonas por disciplina</h2>
+          <h2 className="font-display text-sm font-semibold text-foreground">
+            Zonas por disciplina
+          </h2>
           <p className="text-xs text-muted-foreground mt-0.5">
             Solo se guardan valores que tú ingreses a partir de pruebas reales.
           </p>
@@ -67,7 +69,7 @@ export function ZonesView({ profile, zones, recentWeights }: Props) {
               className={cn(
                 "rounded-md px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
                 tab === t.key
-                  ? "bg-primary text-primary-foreground shadow-2xs"
+                  ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >

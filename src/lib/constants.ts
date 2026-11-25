@@ -25,6 +25,7 @@ export interface DisciplineVisualConfig {
   accentBarClass: string;
 }
 
+// Paleta Quiet Luxury: tintes al 12% con borde al 20% (ver globals.css → --tone-*).
 export const DISCIPLINE_CONFIG: Record<Discipline, DisciplineVisualConfig> = {
   run: {
     key: "run",
@@ -32,11 +33,11 @@ export const DISCIPLINE_CONFIG: Record<Discipline, DisciplineVisualConfig> = {
     shortLabel: "Carrera",
     icon: Footprints,
     badgeClass:
-      "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
-    dotClass: "bg-emerald-500",
+      "border-moss/20 bg-moss/12 text-moss",
+    dotClass: "bg-moss",
     chipClass:
-      "bg-emerald-500/12 text-emerald-800 dark:text-emerald-300 border-emerald-500/25",
-    accentBarClass: "bg-emerald-500",
+      "bg-moss/12 text-moss border-moss/20",
+    accentBarClass: "bg-moss",
   },
   bike: {
     key: "bike",
@@ -44,11 +45,11 @@ export const DISCIPLINE_CONFIG: Record<Discipline, DisciplineVisualConfig> = {
     shortLabel: "Ciclismo",
     icon: Bike,
     badgeClass:
-      "border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-400",
-    dotClass: "bg-amber-500",
+      "border-umber/20 bg-umber/12 text-umber",
+    dotClass: "bg-umber",
     chipClass:
-      "bg-amber-500/12 text-amber-800 dark:text-amber-300 border-amber-500/25",
-    accentBarClass: "bg-amber-500",
+      "bg-umber/12 text-umber border-umber/20",
+    accentBarClass: "bg-umber",
   },
   swim: {
     key: "swim",
@@ -56,11 +57,11 @@ export const DISCIPLINE_CONFIG: Record<Discipline, DisciplineVisualConfig> = {
     shortLabel: "Natación",
     icon: Waves,
     badgeClass:
-      "border-sky-500/25 bg-sky-500/10 text-sky-700 dark:text-sky-400",
-    dotClass: "bg-sky-500",
+      "border-slate-tone/20 bg-slate-tone/12 text-slate-tone",
+    dotClass: "bg-slate-tone",
     chipClass:
-      "bg-sky-500/12 text-sky-800 dark:text-sky-300 border-sky-500/25",
-    accentBarClass: "bg-sky-500",
+      "bg-slate-tone/12 text-slate-tone border-slate-tone/20",
+    accentBarClass: "bg-slate-tone",
   },
   gym: {
     key: "gym",
@@ -68,11 +69,11 @@ export const DISCIPLINE_CONFIG: Record<Discipline, DisciplineVisualConfig> = {
     shortLabel: "Gimnasio",
     icon: Dumbbell,
     badgeClass:
-      "border-rose-500/25 bg-rose-500/10 text-rose-700 dark:text-rose-400",
-    dotClass: "bg-rose-500",
+      "border-champagne/20 bg-champagne/12 text-champagne",
+    dotClass: "bg-champagne",
     chipClass:
-      "bg-rose-500/12 text-rose-800 dark:text-rose-300 border-rose-500/25",
-    accentBarClass: "bg-rose-500",
+      "bg-champagne/12 text-champagne border-champagne/20",
+    accentBarClass: "bg-champagne",
   },
   brick: {
     key: "brick",
@@ -80,11 +81,11 @@ export const DISCIPLINE_CONFIG: Record<Discipline, DisciplineVisualConfig> = {
     shortLabel: "Brick",
     icon: Flame,
     badgeClass:
-      "border-orange-500/25 bg-orange-500/10 text-orange-700 dark:text-orange-400",
-    dotClass: "bg-orange-500",
+      "border-burgundy/20 bg-burgundy/12 text-burgundy",
+    dotClass: "bg-burgundy",
     chipClass:
-      "bg-orange-500/12 text-orange-800 dark:text-orange-300 border-orange-500/25",
-    accentBarClass: "bg-orange-500",
+      "bg-burgundy/12 text-burgundy border-burgundy/20",
+    accentBarClass: "bg-burgundy",
   },
   rest: {
     key: "rest",
@@ -92,11 +93,11 @@ export const DISCIPLINE_CONFIG: Record<Discipline, DisciplineVisualConfig> = {
     shortLabel: "Descanso",
     icon: Moon,
     badgeClass:
-      "border-slate-400/30 bg-slate-500/10 text-slate-700 dark:text-slate-300",
-    dotClass: "bg-slate-400",
+      "border-border bg-muted text-muted-foreground",
+    dotClass: "bg-muted-foreground/60",
     chipClass:
-      "bg-slate-500/12 text-slate-700 dark:text-slate-300 border-slate-500/25",
-    accentBarClass: "bg-slate-400",
+      "bg-muted text-muted-foreground border-border",
+    accentBarClass: "bg-muted-foreground/50",
   },
 };
 
@@ -147,7 +148,7 @@ export const SESSION_STATUS_CONFIG: Record<
     actionLabel: "Completada",
     icon: CheckCircle2,
     badgeClass:
-      "border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+      "border-moss/20 bg-moss/12 text-moss",
   },
   partial: {
     key: "partial",
@@ -155,7 +156,7 @@ export const SESSION_STATUS_CONFIG: Record<
     actionLabel: "Parcial",
     icon: CircleDot,
     badgeClass:
-      "border-amber-500/30 bg-amber-500/15 text-amber-700 dark:text-amber-400",
+      "border-umber/20 bg-umber/12 text-umber",
   },
   skipped: {
     key: "skipped",
@@ -163,7 +164,7 @@ export const SESSION_STATUS_CONFIG: Record<
     actionLabel: "Omitida",
     icon: XCircle,
     badgeClass:
-      "border-destructive/30 bg-destructive/12 text-destructive",
+      "border-burgundy/25 bg-burgundy/12 text-burgundy",
   },
   rescheduled: {
     key: "rescheduled",
@@ -171,7 +172,7 @@ export const SESSION_STATUS_CONFIG: Record<
     actionLabel: "Reprogramada",
     icon: CalendarSync,
     badgeClass:
-      "border-sky-500/30 bg-sky-500/15 text-sky-700 dark:text-sky-400",
+      "border-slate-tone/20 bg-slate-tone/12 text-slate-tone",
   },
 };
 

@@ -13,17 +13,17 @@ export function Sidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 border-r border-border bg-card z-30">
+    <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 border-r border-border bg-card/60 backdrop-blur-xl z-30">
       {/* Header / Brand */}
       <div className="flex h-16 items-center gap-3 px-6 border-b border-border">
-        <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
+        <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
           <Flame className="size-5" />
         </div>
         <div className="flex flex-col">
-          <span className="text-base font-bold tracking-tight text-foreground leading-none">
+          <span className="font-display text-base font-semibold tracking-tight text-foreground leading-none">
             5150 Tracker
           </span>
-          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground mt-1">
+          <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground mt-1">
             Rumbo a Cartagena
           </span>
         </div>
@@ -31,7 +31,7 @@ export function Sidebar() {
 
       {/* Navegación Principal */}
       <nav className="flex-1 space-y-1 px-3 py-4 overflow-y-auto" aria-label="Navegación principal">
-        <div className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground/80">
           Módulos de Entrenamiento
         </div>
         {NAV_ITEMS.map((item) => {
@@ -48,15 +48,15 @@ export function Sidebar() {
               className={cn(
                 "group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
                 isActive
-                  ? "bg-primary text-primary-foreground shadow-xs"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
+                  ? "bg-primary/12 text-primary ring-1 ring-inset ring-primary/20"
+                  : "text-muted-foreground hover:bg-primary/8 hover:text-foreground"
               )}
             >
               <Icon
                 className={cn(
                   "size-4 shrink-0 transition-colors",
                   isActive
-                    ? "text-primary-foreground"
+                    ? "text-primary"
                     : "text-muted-foreground group-hover:text-foreground"
                 )}
               />
@@ -64,7 +64,7 @@ export function Sidebar() {
             </Link>
           );
         })}
-        <div className="px-3 pb-2 pt-4 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <div className="px-3 pb-2 pt-4 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground/80">
           Atleta y conexiones
         </div>
         <Link
@@ -72,8 +72,8 @@ export function Sidebar() {
           className={cn(
             "group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
             pathname.startsWith("/integrations")
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:bg-accent hover:text-foreground"
+              ? "bg-primary/12 text-primary ring-1 ring-inset ring-primary/20"
+              : "text-muted-foreground hover:bg-primary/8 hover:text-foreground"
           )}
         >
           <Plug className="size-4 shrink-0" />
@@ -84,8 +84,8 @@ export function Sidebar() {
           className={cn(
             "group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
             pathname.startsWith("/zones")
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:bg-accent hover:text-foreground"
+              ? "bg-primary/12 text-primary ring-1 ring-inset ring-primary/20"
+              : "text-muted-foreground hover:bg-primary/8 hover:text-foreground"
           )}
         >
           <Gauge className="size-4 shrink-0" />

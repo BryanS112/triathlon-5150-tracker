@@ -2,49 +2,66 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * Tokens "Quiet Luxury Athletic Science" (fuente: _handoff/docs/DESIGN.md).
+ * El modo oscuro es el diseño canónico; el modo claro es una variante armónica.
+ */
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  --background: #f7f5f0;
+  --foreground: #141720;
   --card: #ffffff;
-  --card-foreground: #0f172a;
+  --card-foreground: #141720;
   --popover: #ffffff;
-  --popover-foreground: #0f172a;
-  --primary: #ea580c;
-  --primary-foreground: #ffffff;
-  --secondary: #f1f5f9;
-  --secondary-foreground: #0f172a;
-  --muted: #f1f5f9;
-  --muted-foreground: #64748b;
-  --accent: #f1f5f9;
-  --accent-foreground: #0f172a;
-  --destructive: #dc2626;
+  --popover-foreground: #141720;
+  --primary: #6a5c48;
+  --primary-foreground: #faf8f5;
+  --secondary: #efebe4;
+  --secondary-foreground: #141720;
+  --muted: #efebe4;
+  --muted-foreground: #6b7280;
+  --accent: #efebe4;
+  --accent-foreground: #141720;
+  --destructive: #a63a4a;
   --destructive-foreground: #ffffff;
-  --border: #e2e8f0;
-  --input: #e2e8f0;
-  --ring: #ea580c;
-  --radius: 0.75rem;
+  --border: #e5e0d8;
+  --input: #e5e0d8;
+  --ring: #6a5c48;
+  --radius: 0.5rem;
+
+  /* Tonos semánticos (más profundos en claro para mantener contraste) */
+  --tone-moss: #4a6853;
+  --tone-umber: #785848;
+  --tone-burgundy: #6a2432;
+  --tone-champagne: #8a7458;
+  --tone-slate: #5b6b82;
 }
 
 .dark {
-  --background: #090d16;
-  --foreground: #f8fafc;
-  --card: #111827;
-  --card-foreground: #f8fafc;
-  --popover: #111827;
-  --popover-foreground: #f8fafc;
-  --primary: #f97316;
-  --primary-foreground: #ffffff;
-  --secondary: #1e293b;
-  --secondary-foreground: #f8fafc;
-  --muted: #1e293b;
+  --background: #0c0e13;
+  --foreground: #e1e2ea;
+  --card: #141720;
+  --card-foreground: #e1e2ea;
+  --popover: #1d2025;
+  --popover-foreground: #e1e2ea;
+  --primary: #c7b59d;
+  --primary-foreground: #0c0e13;
+  --secondary: #191c21;
+  --secondary-foreground: #e1e2ea;
+  --muted: #191c21;
   --muted-foreground: #94a3b8;
-  --accent: #1e293b;
-  --accent-foreground: #f8fafc;
-  --destructive: #ef4444;
-  --destructive-foreground: #ffffff;
-  --border: #1e293b;
-  --input: #1e293b;
-  --ring: #f97316;
+  --accent: #1d2025;
+  --accent-foreground: #e1e2ea;
+  --destructive: #e57373;
+  --destructive-foreground: #0c0e13;
+  --border: rgba(199, 181, 157, 0.12);
+  --input: rgba(199, 181, 157, 0.16);
+  --ring: #c7b59d;
+
+  --tone-moss: #7fa088;
+  --tone-umber: #b08a76;
+  --tone-burgundy: #c2707f;
+  --tone-champagne: #c7b59d;
+  --tone-slate: #8fa3c0;
 }
 
 @theme inline {
@@ -67,12 +84,18 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-moss: var(--tone-moss);
+  --color-umber: var(--tone-umber);
+  --color-burgundy: var(--tone-burgundy);
+  --color-champagne: var(--tone-champagne);
+  --color-slate-tone: var(--tone-slate);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-display-family), var(--font-sans-family), system-ui, sans-serif;
+  --font-sans: var(--font-sans-family), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-mono-family), ui-monospace, monospace;
 }
 
 * {
@@ -82,5 +105,14 @@
 body {
   background-color: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans-family), system-ui, -apple-system, sans-serif;
+  font-feature-settings: "cv11", "ss01";
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display-family), var(--font-sans-family), system-ui, sans-serif;
+  letter-spacing: -0.01em;
 }

@@ -210,11 +210,11 @@ export function ImportActivity() {
   return (
     <Card className="p-4 space-y-4">
       <div className="flex items-start gap-3">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/12 text-primary">
           <FileUp className="size-4" />
         </div>
         <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold text-foreground">
+          <h2 className="font-display text-sm font-semibold text-foreground">
             Importar archivo (.GPX / .FIT)
           </h2>
           <p className="text-xs text-muted-foreground mt-0.5">
@@ -243,15 +243,15 @@ export function ImportActivity() {
       )}
 
       {error && (
-        <div role="alert" className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <div role="alert" className="flex items-center gap-2 rounded-lg border border-burgundy/30 bg-burgundy/12 px-3 py-2 text-sm text-burgundy">
           <AlertCircle className="size-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {success && (
-        <div role="status" className="flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-sm text-foreground">
-          <CheckCircle2 className="size-4 shrink-0 text-primary" />
+        <div role="status" className="flex items-center gap-2 rounded-lg border border-moss/30 bg-moss/12 px-3 py-2 text-sm text-moss">
+          <CheckCircle2 className="size-4 shrink-0 text-moss" />
           <span>Actividad importada correctamente.</span>
         </div>
       )}

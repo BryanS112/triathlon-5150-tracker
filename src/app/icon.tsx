@@ -34,10 +34,10 @@ export default async function Icon({ id }: { id: Promise<string | number> }) {
           flexDirection: "column",
           alignItems: "center",
           justifyContent: "center",
-          background: "#09090b",
+          background: "#0c0e13",
           borderRadius: radius,
-          border: `${Math.max(2, Math.round(dim * 0.02))}px solid #27272a`,
-          color: "#fafafa",
+          border: `${Math.max(2, Math.round(dim * 0.02))}px solid #2a2620`,
+          color: "#e1e2ea",
           fontFamily: "sans-serif",
         }}
       >
@@ -45,7 +45,7 @@ export default async function Icon({ id }: { id: Promise<string | number> }) {
           style={{
             display: "flex",
             fontSize,
-            fontWeight: 900,
+            fontWeight: 700,
             letterSpacing: "-0.05em",
             lineHeight: 1,
           }}
@@ -57,7 +57,7 @@ export default async function Icon({ id }: { id: Promise<string | number> }) {
             width: barWidth,
             height: barHeight,
             borderRadius: barHeight,
-            background: "#ea580c",
+            background: "#c7b59d",
             marginTop: Math.round(dim * 0.055),
           }}
         />
@@ -68,7 +68,7 @@ export default async function Icon({ id }: { id: Promise<string | number> }) {
             fontSize: subFont,
             fontWeight: 700,
             letterSpacing: "0.18em",
-            color: "#f97316",
+            color: "#c7b59d",
           }}
         >
           CARTAGENA

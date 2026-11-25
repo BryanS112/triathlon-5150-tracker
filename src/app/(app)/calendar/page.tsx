@@ -3,8 +3,14 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { CalendarView } from "@/components/calendar/CalendarView";
-import { toISODate } from "@/lib/date-utils";
-import type { PlannedSession, TrainingPhase } from "@/types/database";
+import { addDays, parseISODate, toISODate } from "@/lib/date-utils";
+import { getTodayISO } from "@/lib/today";
+import { calculateTrainingStreak } from "@/lib/streak-calculator";
+import type {
+  CompletedActivity,
+  PlannedSession,
+  TrainingPhase,
+} from "@/types/database";
 
 export const metadata: Metadata = {
   title: "Calendario",
@@ -37,8 +43,14 @@ function CalendarSkeleton() {
 async function CalendarContent() {
   await connection();
 
+  const todayISO = getTodayISO();
+  const historyFromISO = toISODate(addDays(parseISODate(todayISO), -89));
+
   let phases: TrainingPhase[] = [];
   let sessions: PlannedSession[] = [];
+  let completedActivities: Array<
+    Pick<CompletedActivity, "id" | "activity_date" | "planned_session_id">
+  > = [];
   let notionConnected = false;
 
   if (
@@ -51,34 +63,49 @@ async function CalendarContent() {
     } = await supabase.auth.getUser();
 
     if (user) {
-      const [phasesRes, sessionsRes, notionRes] = await Promise.all([
-        supabase
-          .from("training_phases")
-          .select("*")
-          .eq("user_id", user.id)
-          .order("phase_order", { ascending: true }),
-        supabase
-          .from("planned_sessions")
-          .select("*")
-          .eq("user_id", user.id)
-          .order("scheduled_date", { ascending: true })
-          .order("scheduled_time", { ascending: true, nullsFirst: false }),
-        // Solo existencia: nunca se leen los tokens
-        supabase
-          .from("integration_connections")
-          .select("id")
-          .eq("user_id", user.id)
-          .eq("provider", "notion")
-          .maybeSingle(),
-      ]);
+      const [phasesRes, sessionsRes, activitiesRes, notionRes] =
+        await Promise.all([
+          supabase
+            .from("training_phases")
+            .select("*")
+            .eq("user_id", user.id)
+            .order("phase_order", { ascending: true }),
+          supabase
+            .from("planned_sessions")
+            .select("*")
+            .eq("user_id", user.id)
+            .order("scheduled_date", { ascending: true })
+            .order("scheduled_time", { ascending: true, nullsFirst: false }),
+          supabase
+            .from("completed_activities")
+            .select("id, activity_date, planned_session_id")
+            .eq("user_id", user.id)
+            .gte("activity_date", historyFromISO)
+            .lte("activity_date", todayISO),
+          // Solo existencia: nunca se leen los tokens
+          supabase
+            .from("integration_connections")
+            .select("id")
+            .eq("user_id", user.id)
+            .eq("provider", "notion")
+            .maybeSingle(),
+        ]);
       notionConnected = Boolean(notionRes.data);
 
       phases = (phasesRes.data as TrainingPhase[] | null) ?? [];
       sessions = (sessionsRes.data as PlannedSession[] | null) ?? [];
+      completedActivities =
+        (activitiesRes.data as Array<
+          Pick<CompletedActivity, "id" | "activity_date" | "planned_session_id">
+        > | null) ?? [];
     }
   }
 
-  const todayISO = toISODate(new Date());
+  const streak = calculateTrainingStreak({
+    plannedSessions: sessions,
+    completedActivities,
+    todayISO,
+  });
 
   return (
     <CalendarView
@@ -86,6 +113,8 @@ async function CalendarContent() {
       initialSessions={sessions}
       initialTodayISO={todayISO}
       notionConnected={notionConnected}
+      initialStreak={streak}
+      completedActivities={completedActivities}
     />
   );
 }

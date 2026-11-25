@@ -372,11 +372,11 @@ export function EnduranceView({
       {/* Encabezado */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-4">
         <div className="flex items-center gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary border border-primary/20">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/12 text-primary">
             <Activity className="size-5" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+            <h1 className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-foreground">
               Resistencia
             </h1>
             <p className="text-xs sm:text-sm text-muted-foreground">
@@ -415,9 +415,9 @@ export function EnduranceView({
                 setSuccessMessage(null);
               }}
               className={cn(
-                "flex flex-col sm:flex-row items-center justify-center gap-1.5 rounded-xl border py-2.5 px-2 text-xs sm:text-sm font-semibold transition-all cursor-pointer",
+                "flex flex-col sm:flex-row items-center justify-center gap-1.5 rounded-xl border py-2.5 px-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer",
                 isActive
-                  ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                  ? "border-primary/30 bg-primary/15 text-primary"
                   : "border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground"
               )}
             >
@@ -432,7 +432,7 @@ export function EnduranceView({
       {errorMessage && (
         <div
           role="alert"
-          className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+          className="flex items-center gap-2 rounded-xl border border-burgundy/30 bg-burgundy/12 px-4 py-3 text-sm text-burgundy"
         >
           <AlertCircle className="size-4 shrink-0" />
           <span>{errorMessage}</span>
@@ -442,7 +442,7 @@ export function EnduranceView({
       {successMessage && (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-400"
+          className="flex items-center gap-2 rounded-xl border border-moss/30 bg-moss/12 px-4 py-3 text-sm text-moss"
         >
           <CheckCircle2 className="size-4 shrink-0" />
           <span>{successMessage}</span>
@@ -800,7 +800,7 @@ export function EnduranceView({
                 <Flame className="size-3.5 text-primary" />
                 Carga de sesión
               </span>
-              <p className="mt-0.5 font-mono text-base font-bold text-foreground">
+              <p className="mt-0.5 font-mono text-base font-bold text-foreground tabular-nums">
                 {previewLoad !== null ? `${previewLoad} UA` : "—"}
               </p>
             </div>
@@ -808,10 +808,10 @@ export function EnduranceView({
             {discipline === "run" && (
               <div className="rounded-lg border border-border bg-muted/40 px-3 py-2.5">
                 <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1">
-                  <Gauge className="size-3.5 text-emerald-500" />
+                  <Gauge className="size-3.5 text-moss" />
                   Ritmo estimado
                 </span>
-                <p className="mt-0.5 font-mono text-base font-bold text-foreground">
+                <p className="mt-0.5 font-mono text-base font-bold text-foreground tabular-nums">
                   {liveRunPace ?? "—"}
                 </p>
               </div>
@@ -820,10 +820,10 @@ export function EnduranceView({
             {discipline === "bike" && (
               <div className="rounded-lg border border-border bg-muted/40 px-3 py-2.5">
                 <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1">
-                  <Gauge className="size-3.5 text-amber-500" />
+                  <Gauge className="size-3.5 text-umber" />
                   Velocidad media
                 </span>
-                <p className="mt-0.5 font-mono text-base font-bold text-foreground">
+                <p className="mt-0.5 font-mono text-base font-bold text-foreground tabular-nums">
                   {liveBikeSpeed ?? "—"}
                 </p>
               </div>
@@ -832,10 +832,10 @@ export function EnduranceView({
             {discipline === "swim" && (
               <div className="rounded-lg border border-border bg-muted/40 px-3 py-2.5">
                 <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1">
-                  <Gauge className="size-3.5 text-sky-500" />
+                  <Gauge className="size-3.5 text-slate-tone" />
                   Ritmo /100m
                 </span>
-                <p className="mt-0.5 font-mono text-base font-bold text-foreground">
+                <p className="mt-0.5 font-mono text-base font-bold text-foreground tabular-nums">
                   {liveSwimPace100m ?? "—"}
                 </p>
               </div>
@@ -844,10 +844,10 @@ export function EnduranceView({
             {discipline === "brick" && (
               <div className="rounded-lg border border-border bg-muted/40 px-3 py-2.5">
                 <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1">
-                  <Route className="size-3.5 text-orange-500" />
+                  <Route className="size-3.5 text-umber" />
                   Distancia combinada
                 </span>
-                <p className="mt-0.5 font-mono text-base font-bold text-foreground">
+                <p className="mt-0.5 font-mono text-base font-bold text-foreground tabular-nums">
                   {brickComputedDistanceKm > 0
                     ? `${brickComputedDistanceKm} km`
                     : "—"}
@@ -1123,8 +1123,8 @@ export function EnduranceView({
                     )}
 
                     {act.avg_hr !== null && (
-                      <span className="inline-flex items-center gap-1">
-                        <Heart className="size-3.5 text-rose-500" />
+                      <span className="inline-flex items-center gap-1 tabular-nums">
+                        <Heart className="size-3.5 text-burgundy" />
                         {act.avg_hr}
                         {act.max_hr ? ` / ${act.max_hr}` : ""} ppm
                       </span>

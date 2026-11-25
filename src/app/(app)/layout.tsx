@@ -17,8 +17,8 @@ export default function AppShellLayout({
       <Header />
 
       {/* Contenedor principal con margen lateral en escritorio y espacio inferior en móvil */}
-      <main className="flex-1 md:pl-64 pb-20 md:pb-8">
-        <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
+      <main className="flex-1 md:pl-64 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-10">
+        <div className="mx-auto max-w-[1320px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
           {children}
         </div>
       </main>

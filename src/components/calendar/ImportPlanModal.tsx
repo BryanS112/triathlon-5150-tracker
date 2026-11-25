@@ -93,10 +93,12 @@ export function ImportPlanModal({
       aria-modal="true"
       aria-label="Importar plan (JSON)"
     >
-      <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-t-2xl border border-border bg-card shadow-xl sm:rounded-2xl">
-        <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
+      <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-t-2xl border border-border bg-card sm:rounded-xl">
+        <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3.5">
           <div>
-            <h2 className="text-base font-bold text-foreground">Importar plan (JSON)</h2>
+            <h2 className="font-display text-base font-semibold text-foreground">
+              Importar plan (JSON)
+            </h2>
             <p className="text-xs text-muted-foreground tabular-nums">
               Paso {step} de 2 · {step === 1 ? "Validar y revisar" : "Confirmar"}
             </p>
@@ -138,7 +140,7 @@ export function ImportPlanModal({
               </div>
 
               {errors.length > 0 && (
-                <div role="alert" className="space-y-1 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                <div role="alert" className="space-y-1 rounded-lg border border-burgundy/30 bg-burgundy/12 px-3 py-2 text-xs text-burgundy">
                   <p className="flex items-center gap-2 font-semibold">
                     <AlertCircle className="size-4" /> No se puede importar:
                   </p>
@@ -153,7 +155,7 @@ export function ImportPlanModal({
             </>
           ) : (
             <>
-              <div className="flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-foreground">
+              <div className="flex items-center gap-2 rounded-lg border border-primary/25 bg-primary/10 px-3 py-2 text-xs text-foreground">
                 <CheckCircle2 className="size-4 text-primary" />
                 <span>
                   JSON válido. Revisa cada sesión y desmarca las que no quieras agregar.
@@ -181,7 +183,7 @@ export function ImportPlanModal({
                             setSelected((prev) => prev.map((v, idx) => (idx === i ? e.target.checked : v)))
                           }
                           disabled={saving}
-                          className="mt-1 size-4 accent-[#ea580c]"
+                          className="mt-1 size-4 accent-primary"
                         />
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums text-muted-foreground">
@@ -193,7 +195,7 @@ export function ImportPlanModal({
                               <Icon className="size-3.5" /> {cfg.label}
                             </span>
                           </div>
-                          <p className="text-sm font-semibold text-foreground">{s.title}</p>
+                          <p className="font-display text-sm font-semibold text-foreground">{s.title}</p>
                           <p className="text-xs text-muted-foreground tabular-nums">
                             {[
                               s.target_duration_min !== null ? `${s.target_duration_min} min` : null,
@@ -205,7 +207,7 @@ export function ImportPlanModal({
                           </p>
                           {s.notes && <p className="text-xs italic text-muted-foreground">{s.notes}</p>}
                           {overlaps.length > 0 && (
-                            <p className="flex items-start gap-1.5 rounded-md bg-amber-500/10 px-2 py-1 text-xs text-amber-700 dark:text-amber-400">
+                            <p className="flex items-start gap-1.5 rounded-md border border-umber/25 bg-umber/12 px-2 py-1 text-xs text-umber">
                               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
                               <span>
                                 Posible solapamiento: ya hay {overlaps.length} sesión(es) ese día (

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Timer, Play, Pause, RotateCcw, BellRing } from "lucide-react";
+import { BellRing, Pause, Play, RotateCcw, Timer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -22,7 +22,7 @@ interface RestTimerProps {
 function formatClock(totalSec: number): string {
   const mins = Math.floor(totalSec / 60);
   const secs = totalSec % 60;
-  return `${mins}:${String(secs).padStart(2, "0")}`;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
 export function RestTimer({
@@ -77,32 +77,35 @@ export function RestTimer({
   const isFinished = remainingSec === 0 && !isRunning;
   const progressPct =
     targetSec > 0
-      ? Math.max(0, Math.min(100, ((targetSec - remainingSec) / targetSec) * 100))
+      ? Math.max(
+          0,
+          Math.min(100, ((targetSec - remainingSec) / targetSec) * 100)
+        )
       : 0;
 
   return (
     <div
       className={cn(
-        "sticky top-14 md:top-2 z-20 rounded-xl border bg-card/95 backdrop-blur-md p-3 shadow-sm transition-colors",
+        "sticky top-14 md:top-2 z-20 rounded-xl border bg-card/90 backdrop-blur-xl p-3.5 transition-colors",
         isFinished
-          ? "border-emerald-500/50 bg-emerald-500/5"
+          ? "border-moss/40 bg-moss/10"
           : isRunning
           ? "border-primary/40"
           : "border-border"
       )}
     >
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-        {/* Reloj y estado */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        {/* Reloj tabular grande y estado */}
         <div className="flex items-center justify-between sm:justify-start gap-3">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-3">
             <div
               className={cn(
-                "flex size-9 shrink-0 items-center justify-center rounded-lg",
+                "flex size-10 shrink-0 items-center justify-center rounded-lg border",
                 isFinished
-                  ? "bg-emerald-500 text-white"
+                  ? "border-moss/30 bg-moss/15 text-moss"
                   : isRunning
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted text-muted-foreground"
+                  ? "border-champagne/30 bg-champagne/15 text-champagne"
+                  : "border-border bg-muted text-muted-foreground"
               )}
             >
               {isFinished ? (
@@ -112,18 +115,16 @@ export function RestTimer({
               )}
             </div>
             <div>
-              <div className="flex items-baseline gap-2">
-                <span className="font-mono text-xl font-bold tracking-tight text-foreground">
-                  {formatClock(remainingSec)}
-                </span>
-                <span className="text-[11px] font-medium text-muted-foreground">
-                  {isFinished
-                    ? "¡Listo para la siguiente serie!"
-                    : activeLabel
-                    ? activeLabel
-                    : `Descanso (${targetSec}s)`}
-                </span>
-              </div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                {isFinished
+                  ? "¡Listo para la siguiente serie!"
+                  : activeLabel
+                  ? `Intervalo · ${activeLabel}`
+                  : `Intervalo de recuperación (${targetSec}s)`}
+              </p>
+              <p className="font-mono text-2xl sm:text-3xl font-semibold leading-tight tracking-tight tabular-nums text-foreground">
+                {formatClock(remainingSec)}
+              </p>
             </div>
           </div>
 
@@ -132,9 +133,12 @@ export function RestTimer({
             <Button
               type="button"
               size="sm"
-              variant={isRunning ? "secondary" : "default"}
+              variant={isRunning ? "outline" : "default"}
               onClick={handleToggle}
-              className="h-8 px-2.5 text-xs"
+              className={cn(
+                "h-8 px-3 text-xs",
+                isRunning && "border-umber/30 bg-umber/15 text-umber"
+              )}
             >
               {isRunning ? (
                 <>
@@ -163,17 +167,17 @@ export function RestTimer({
         </div>
 
         {/* Presets rápidos */}
-        <div className="flex items-center gap-1 overflow-x-auto pb-0.5 sm:pb-0">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0">
           {PRESET_SECONDS.map((sec) => (
             <button
               key={sec}
               type="button"
               onClick={() => handleSelectPreset(sec)}
               className={cn(
-                "shrink-0 rounded-md border px-2 py-1 text-[11px] font-mono font-medium transition-colors cursor-pointer",
+                "shrink-0 rounded-md border px-2.5 py-1 text-[11px] font-mono font-medium tabular-nums transition-colors cursor-pointer",
                 targetSec === sec && isRunning
-                  ? "border-primary bg-primary/15 text-primary"
-                  : "border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground"
+                  ? "border-primary/30 bg-primary/15 text-primary"
+                  : "border-border bg-background text-muted-foreground hover:bg-primary/10 hover:text-foreground"
               )}
             >
               {sec}s
@@ -183,11 +187,11 @@ export function RestTimer({
       </div>
 
       {/* Barra de progreso */}
-      <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-muted">
+      <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-muted">
         <div
           className={cn(
             "h-full transition-all duration-300",
-            isFinished ? "bg-emerald-500" : "bg-primary"
+            isFinished ? "bg-moss" : "bg-champagne"
           )}
           style={{ width: `${isFinished ? 100 : progressPct}%` }}
         />

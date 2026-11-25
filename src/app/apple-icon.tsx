@@ -17,8 +17,8 @@ export default function AppleIcon() {
           flexDirection: "column",
           alignItems: "center",
           justifyContent: "center",
-          background: "#09090b",
-          color: "#fafafa",
+          background: "#0c0e13",
+          color: "#e1e2ea",
           fontFamily: "sans-serif",
         }}
       >
@@ -26,7 +26,7 @@ export default function AppleIcon() {
           style={{
             display: "flex",
             fontSize: 62,
-            fontWeight: 900,
+            fontWeight: 700,
             letterSpacing: "-0.05em",
             lineHeight: 1,
           }}
@@ -38,7 +38,7 @@ export default function AppleIcon() {
             width: 96,
             height: 8,
             borderRadius: 8,
-            background: "#ea580c",
+            background: "#c7b59d",
             marginTop: 10,
           }}
         />
@@ -49,7 +49,7 @@ export default function AppleIcon() {
             fontSize: 15,
             fontWeight: 700,
             letterSpacing: "0.18em",
-            color: "#f97316",
+            color: "#c7b59d",
           }}
         >
           CARTAGENA

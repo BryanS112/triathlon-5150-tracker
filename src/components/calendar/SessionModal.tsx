@@ -182,7 +182,7 @@ export function SessionModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="session-modal-title"
@@ -192,13 +192,13 @@ export function SessionModal({
         }
       }}
     >
-      <div className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-border bg-card text-card-foreground shadow-xl">
+      <div className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-xl border border-border bg-card text-card-foreground">
         {/* Cabecera del Modal */}
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-card px-5 py-4">
           <div>
             <h2
               id="session-modal-title"
-              className="text-base font-bold tracking-tight text-foreground"
+              className="font-display text-base font-semibold tracking-tight text-foreground"
             >
               {isEditing ? "Editar sesión planificada" : "Nueva sesión planificada"}
             </h2>
@@ -223,7 +223,7 @@ export function SessionModal({
           {errorMessage && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs font-medium text-destructive"
+              className="flex items-start gap-2 rounded-lg border border-burgundy/30 bg-burgundy/12 p-3 text-xs font-medium text-burgundy"
             >
               <AlertCircle className="size-4 shrink-0 mt-0.5" />
               <span>{errorMessage}</span>

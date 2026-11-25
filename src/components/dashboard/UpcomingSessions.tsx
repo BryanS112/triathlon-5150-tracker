@@ -21,12 +21,15 @@ export function UpcomingSessions({ sessions, days }: UpcomingSessionsProps) {
   const hasAny = sessions.length > 0;
 
   return (
-    <Card className="p-4 space-y-3">
+    <Card className="p-4 sm:p-5 space-y-3.5">
       <div className="flex items-center justify-between">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <h2 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
           Próximas sesiones · 3 días
         </h2>
-        <Link href="/calendar" className="text-xs font-medium text-primary hover:underline">
+        <Link
+          href="/calendar"
+          className="text-xs font-medium text-primary hover:underline"
+        >
           Calendario →
         </Link>
       </div>
@@ -47,10 +50,10 @@ export function UpcomingSessions({ sessions, days }: UpcomingSessionsProps) {
             const daySessions = sessions.filter((s) => s.scheduled_date === iso);
             const d = parseISODate(iso);
             return (
-              <div key={iso} className="space-y-1.5">
-                <p className="text-xs font-semibold text-foreground">
+              <div key={iso} className="space-y-2">
+                <p className="font-display text-xs font-semibold text-foreground">
                   {getWeekdayFull(d)}{" "}
-                  <span className="font-normal text-muted-foreground tabular-nums">
+                  <span className="font-sans font-normal text-muted-foreground tabular-nums">
                     · {formatShortDateES(iso)}
                   </span>
                 </p>

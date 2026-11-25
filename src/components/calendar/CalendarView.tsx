@@ -30,12 +30,16 @@ import {
   getMonthHeaderLabel,
   getWeekDays,
   getWeekHeaderLabel,
-  getWeekdayFull,
   getWeekdayShort,
   parseISODate,
   toISODate,
   WEEKDAYS_SHORT_ES,
 } from "@/lib/date-utils";
+import {
+  calculateTrainingStreak,
+  evaluateDayStatus,
+  type StreakSummary,
+} from "@/lib/streak-calculator";
 import {
   createPlannedSession,
   importPlannedSessionsBatch,
@@ -45,14 +49,17 @@ import {
   updateSessionStatus,
 } from "@/app/(app)/calendar/actions";
 import { SendWeekToNotionButton } from "@/components/integrations/SendWeekToNotionButton";
+import { CalendarDayColumn } from "@/components/calendar/CalendarDayColumn";
 import { ImportPlanModal } from "@/components/calendar/ImportPlanModal";
 import { SessionCard } from "@/components/calendar/SessionCard";
 import { SessionModal } from "@/components/calendar/SessionModal";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { StreakBadge } from "@/components/ui/StreakBadge";
 import { cn } from "@/lib/utils";
 import type {
+  CompletedActivity,
   Discipline,
   PlannedSession,
   PlannedSessionInput,
@@ -67,6 +74,10 @@ interface CalendarViewProps {
   initialSessions: PlannedSession[];
   initialTodayISO: string;
   notionConnected?: boolean;
+  initialStreak?: StreakSummary;
+  completedActivities?: Array<
+    Pick<CompletedActivity, "id" | "activity_date" | "planned_session_id">
+  >;
 }
 
 function sortSessionsByTime(sessions: PlannedSession[]): PlannedSession[] {
@@ -85,6 +96,8 @@ export function CalendarView({
   initialSessions,
   initialTodayISO,
   notionConnected = false,
+  initialStreak,
+  completedActivities = [],
 }: CalendarViewProps) {
   const router = useRouter();
 
@@ -311,18 +324,69 @@ export function CalendarView({
   const selectedMonthDaySessions =
     sessionsByDate.get(selectedMonthDayISO) ?? [];
 
+  // Racha reactiva sobre las sesiones actuales (y actividades completadas del servidor)
+  const streak = React.useMemo(
+    () =>
+      calculateTrainingStreak({
+        plannedSessions: sessions,
+        completedActivities,
+        todayISO: initialTodayISO,
+        weekStartISO: toISODate(weekDays[0]),
+      }),
+    [sessions, completedActivities, initialTodayISO, weekDays]
+  );
+
+  // Mapa rápido de sesiones totales (sin filtro de disciplina) y actividades por fecha para estado diario
+  const allSessionsByDate = React.useMemo(() => {
+    const map = new Map<string, PlannedSession[]>();
+    for (const s of sessions) {
+      const list = map.get(s.scheduled_date) ?? [];
+      list.push(s);
+      map.set(s.scheduled_date, list);
+    }
+    return map;
+  }, [sessions]);
+
+  const activitiesByDate = React.useMemo(() => {
+    const map = new Map<
+      string,
+      Array<Pick<CompletedActivity, "id" | "activity_date" | "planned_session_id">>
+    >();
+    for (const a of completedActivities) {
+      const list = map.get(a.activity_date) ?? [];
+      list.push(a);
+      map.set(a.activity_date, list);
+    }
+    return map;
+  }, [completedActivities]);
+
+  const displayStreak = streak ?? initialStreak;
+
   return (
     <div className="space-y-5">
       {/* Encabezado principal */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-4">
         <div className="flex items-center gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary border border-primary/20">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/12 text-primary">
             <CalendarDays className="size-5" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
-              Calendario
-            </h1>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-foreground">
+                Calendario
+              </h1>
+              {displayStreak && (
+                <StreakBadge
+                  variant="pill"
+                  showRuleNote
+                  currentStreak={displayStreak.currentStreak}
+                  bestStreak={displayStreak.bestStreak}
+                  weeklyPercentage={displayStreak.weeklyPercentage}
+                  completedDaysThisWeek={displayStreak.completedDaysThisWeek}
+                  scheduledDaysThisWeek={displayStreak.scheduledDaysThisWeek}
+                />
+              )}
+            </div>
             <p className="text-xs sm:text-sm text-muted-foreground">
               Planificado vs. Realizado · 5150 Cartagena
             </p>
@@ -345,7 +409,7 @@ export function CalendarView({
           <Button
             type="button"
             onClick={() => openCreateModal(initialTodayISO)}
-            className="w-full sm:w-auto font-semibold shadow-xs"
+            className="w-full sm:w-auto font-semibold"
           >
             <Plus className="size-4" />
             <span>Nueva sesión</span>
@@ -357,7 +421,7 @@ export function CalendarView({
       {feedbackError && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+          className="flex items-center justify-between gap-2 rounded-xl border border-burgundy/30 bg-burgundy/12 px-4 py-3 text-sm text-burgundy"
         >
           <div className="flex items-center gap-2">
             <AlertCircle className="size-4 shrink-0" />
@@ -368,7 +432,7 @@ export function CalendarView({
             variant="ghost"
             size="sm"
             onClick={() => setFeedbackError(null)}
-            className="h-7 px-2 text-destructive hover:text-destructive"
+            className="h-7 px-2 text-burgundy hover:text-burgundy"
           >
             Cerrar
           </Button>
@@ -384,7 +448,7 @@ export function CalendarView({
                 <Sparkles className="size-4" />
               </div>
               <div>
-                <h2 className="text-sm font-semibold text-foreground">
+                <h2 className="font-display text-sm font-semibold text-foreground">
                   Aún no has inicializado las 6 etapas del 5150 Cartagena
                 </h2>
                 <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
@@ -413,9 +477,9 @@ export function CalendarView({
           </div>
         </Card>
       ) : activePhase ? (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-card px-4 py-3 shadow-2xs">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-border bg-card px-4 py-3">
           <div className="flex items-start sm:items-center gap-3">
-            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary">
               <Flag className="size-4" />
             </div>
             <div>
@@ -423,7 +487,7 @@ export function CalendarView({
                 <Badge variant="accent" className="text-[11px] px-2 py-0">
                   Etapa {activePhase.phase_order} de {phases.length}
                 </Badge>
-                <span className="text-sm font-semibold text-foreground">
+                <span className="font-display text-sm font-semibold text-foreground">
                   {activePhase.name}
                 </span>
               </div>
@@ -434,7 +498,7 @@ export function CalendarView({
               )}
             </div>
           </div>
-          <span className="text-xs font-mono text-muted-foreground shrink-0">
+          <span className="text-xs font-mono text-muted-foreground shrink-0 tabular-nums">
             {formatShortDateES(activePhase.start_date)} –{" "}
             {formatShortDateES(activePhase.end_date)}
           </span>
@@ -449,7 +513,7 @@ export function CalendarView({
       )}
 
       {/* Barra de controles: Navegación de fechas + Selector de vista + Resumen */}
-      <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5 shadow-2xs">
+      <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           {/* Navegación Anterior / Hoy / Siguiente + Rango */}
           <div className="flex flex-wrap items-center justify-between md:justify-start gap-2">
@@ -489,16 +553,16 @@ export function CalendarView({
               </Button>
             </div>
 
-            <h2 className="text-sm sm:text-base font-bold tracking-tight text-foreground md:ml-2">
+            <h2 className="font-display text-sm sm:text-base font-semibold tracking-tight text-foreground md:ml-2">
               {headerDateLabel}
             </h2>
           </div>
 
           {/* Selector de vista (Semanal / Mensual) y métricas rápidas */}
           <div className="flex flex-wrap items-center justify-between md:justify-end gap-3">
-            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+            <div className="flex items-center gap-3 text-xs text-muted-foreground tabular-nums">
               <span className="inline-flex items-center gap-1">
-                <CheckCircle2 className="size-3.5 text-emerald-500" />
+                <CheckCircle2 className="size-3.5 text-moss" />
                 <strong className="font-semibold text-foreground">
                   {visibleSummary.completed}/{visibleSummary.total}
                 </strong>{" "}
@@ -528,7 +592,7 @@ export function CalendarView({
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
                   viewMode === "week"
-                    ? "bg-card text-foreground shadow-2xs"
+                    ? "bg-card text-foreground"
                     : "text-muted-foreground hover:text-foreground"
                 )}
               >
@@ -543,7 +607,7 @@ export function CalendarView({
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
                   viewMode === "month"
-                    ? "bg-card text-foreground shadow-2xs"
+                    ? "bg-card text-foreground"
                     : "text-muted-foreground hover:text-foreground"
                 )}
               >
@@ -576,7 +640,7 @@ export function CalendarView({
                 className={cn(
                   "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer",
                   isActive
-                    ? "border-primary bg-primary text-primary-foreground shadow-2xs"
+                    ? "border-primary/25 bg-primary/15 text-primary"
                     : "border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground"
                 )}
               >
@@ -593,87 +657,26 @@ export function CalendarView({
         <div className="space-y-3">
           {weekDays.map((day) => {
             const iso = toISODate(day);
-            const isToday = iso === initialTodayISO;
             const daySessions = sessionsByDate.get(iso) ?? [];
+            const dayRecord = evaluateDayStatus(
+              iso,
+              allSessionsByDate.get(iso) ?? [],
+              activitiesByDate.get(iso) ?? [],
+              initialTodayISO
+            );
 
             return (
-              <section
+              <CalendarDayColumn
                 key={iso}
-                className={cn(
-                  "rounded-xl border bg-card/60 transition-colors",
-                  isToday
-                    ? "border-primary/40 bg-primary/[0.02]"
-                    : "border-border"
-                )}
-              >
-                <div className="flex flex-col md:flex-row">
-                  {/* Columna de día */}
-                  <div className="flex items-center justify-between md:flex-col md:items-start md:justify-between md:w-40 shrink-0 border-b md:border-b-0 md:border-r border-border/80 px-4 py-3">
-                    <div className="flex items-center gap-2.5 md:flex-col md:items-start md:gap-1">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={cn(
-                            "text-sm font-bold",
-                            isToday ? "text-primary" : "text-foreground"
-                          )}
-                        >
-                          {getWeekdayFull(day)}
-                        </span>
-                        {isToday && (
-                          <Badge
-                            variant="accent"
-                            className="text-[10px] px-1.5 py-0"
-                          >
-                            Hoy
-                          </Badge>
-                        )}
-                      </div>
-                      <span className="text-xs font-medium text-muted-foreground">
-                        {formatShortDateES(iso)}
-                      </span>
-                    </div>
-
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 px-2 text-xs text-muted-foreground hover:text-primary md:mt-2"
-                      onClick={() => openCreateModal(iso)}
-                    >
-                      <Plus className="size-3.5" />
-                      <span>Añadir</span>
-                    </Button>
-                  </div>
-
-                  {/* Sesiones del día */}
-                  <div className="flex-1 p-3">
-                    {daySessions.length === 0 ? (
-                      <div className="flex items-center justify-between rounded-lg border border-dashed border-border/80 px-3.5 py-3 text-xs text-muted-foreground">
-                        <span>Sin sesiones planificadas para este día.</span>
-                        <button
-                          type="button"
-                          onClick={() => openCreateModal(iso)}
-                          className="font-medium text-primary hover:underline cursor-pointer"
-                        >
-                          + Planificar
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="grid gap-3 lg:grid-cols-2">
-                        {daySessions.map((session) => (
-                          <SessionCard
-                            key={session.id}
-                            session={session}
-                            onEdit={openEditModal}
-                            onQuickStatus={handleQuickStatus}
-                            onDelete={handleDeleteSession}
-                          />
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </section>
+                dateISO={iso}
+                todayISO={initialTodayISO}
+                dayStatus={dayRecord.status}
+                sessions={daySessions}
+                onCreateSession={openCreateModal}
+                onEditSession={openEditModal}
+                onQuickStatus={handleQuickStatus}
+                onDeleteSession={handleDeleteSession}
+              />
             );
           })}
         </div>
@@ -682,7 +685,7 @@ export function CalendarView({
       {/* VISTA MENSUAL */}
       {viewMode === "month" && (
         <div className="space-y-4">
-          <div className="overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
+          <div className="overflow-hidden rounded-xl border border-border bg-card">
             {/* Cabecera Lun - Dom */}
             <div className="grid grid-cols-7 border-b border-border bg-muted/50">
               {WEEKDAYS_SHORT_ES.map((dayName) => (

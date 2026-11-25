@@ -12,7 +12,7 @@ export type ActionResult<T = undefined> =
   | { ok: true; data: T }
   | { ok: false; error: string };
 
-export type EnduranceDiscipline = "run" | "bike" | "swim" | "brick";
+export type EnduranceDiscipline = "run" | "bike" | "swim" | "brick" | "gym";
 
 export interface BrickSegmentInput {
   discipline: "run" | "bike" | "swim";
@@ -46,7 +46,13 @@ export interface EnduranceActivityWithSegments extends CompletedActivity {
 }
 
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
-const VALID_DISCIPLINES: EnduranceDiscipline[] = ["run", "bike", "swim", "brick"];
+const VALID_DISCIPLINES: EnduranceDiscipline[] = [
+  "run",
+  "bike",
+  "swim",
+  "brick",
+  "gym",
+];
 const VALID_BIKE_TYPES: BikeType[] = ["mtb", "stationary", "road"];
 const VALID_SWIM_ENVS: SwimEnvironment[] = ["pool", "open_water"];
 

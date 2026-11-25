@@ -14,30 +14,25 @@ export const ANKLE_STATUS_CONFIG: Record<AnkleStatus, AnkleStatusConfig> = {
     key: "green",
     label: "Verde",
     description: "Sin molestias / entrenar normal",
-    badgeClass:
-      "border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
-    dotClass: "bg-emerald-500",
-    selectedClass:
-      "border-emerald-500 bg-emerald-500/10 ring-2 ring-emerald-500/30",
+    badgeClass: "border-moss/25 bg-moss/12 text-moss",
+    dotClass: "bg-moss",
+    selectedClass: "border-moss bg-moss/12 ring-2 ring-moss/30",
   },
   yellow: {
     key: "yellow",
     label: "Amarillo",
     description: "Molestia leve / reducir impacto",
-    badgeClass:
-      "border-amber-500/30 bg-amber-500/15 text-amber-700 dark:text-amber-400",
-    dotClass: "bg-amber-500",
-    selectedClass:
-      "border-amber-500 bg-amber-500/10 ring-2 ring-amber-500/30",
+    badgeClass: "border-umber/25 bg-umber/12 text-umber",
+    dotClass: "bg-umber",
+    selectedClass: "border-umber bg-umber/12 ring-2 ring-umber/30",
   },
   red: {
     key: "red",
     label: "Rojo",
     description: "Dolor o inflamación / detener impacto y evaluar",
-    badgeClass:
-      "border-red-500/30 bg-red-500/15 text-red-700 dark:text-red-400",
-    dotClass: "bg-red-500",
-    selectedClass: "border-red-500 bg-red-500/10 ring-2 ring-red-500/30",
+    badgeClass: "border-burgundy/25 bg-burgundy/12 text-burgundy",
+    dotClass: "bg-burgundy",
+    selectedClass: "border-burgundy bg-burgundy/12 ring-2 ring-burgundy/30",
   },
 };
 

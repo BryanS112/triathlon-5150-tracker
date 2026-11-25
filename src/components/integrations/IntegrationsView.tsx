@@ -57,7 +57,7 @@ const STRAVA_FLASH: Record<string, { ok: boolean; text: string }> = {
 
 function StatusBadge({ connected }: { connected: boolean }) {
   return connected ? (
-    <Badge className="gap-1 border-primary/30 bg-primary/10 text-primary">
+    <Badge className="gap-1 border-moss/25 bg-moss/12 text-moss">
       <CheckCircle2 className="size-3" /> Conectado
     </Badge>
   ) : (
@@ -81,11 +81,13 @@ function CardHeader({
   return (
     <div className="flex items-start justify-between gap-3">
       <div className="flex items-start gap-3">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/12 text-primary">
           <Icon className="size-4" />
         </div>
         <div>
-          <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+          <h2 className="font-display text-sm font-semibold text-foreground">
+            {title}
+          </h2>
           <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
             {description}
           </p>
@@ -103,14 +105,14 @@ function Notice({ ok, children }: { ok: boolean; children: React.ReactNode }) {
       className={cn(
         "flex items-start gap-2 rounded-lg border px-3 py-2 text-xs",
         ok
-          ? "border-primary/30 bg-primary/10 text-foreground"
-          : "border-destructive/30 bg-destructive/10 text-destructive"
+          ? "border-moss/30 bg-moss/12 text-moss"
+          : "border-burgundy/30 bg-burgundy/12 text-burgundy"
       )}
     >
       {ok ? (
-        <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-primary" />
+        <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-moss" />
       ) : (
-        <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+        <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-burgundy" />
       )}
       <div>{children}</div>
     </div>

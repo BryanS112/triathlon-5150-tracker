@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Seguimiento de entrenamiento híbrido y triatlón 5150",
     start_url: "/",
     display: "standalone",
-    background_color: "#09090b",
-    theme_color: "#ea580c",
+    background_color: "#0c0e13",
+    theme_color: "#c7b59d",
     icons: [
       {
         src: "/icon/192",

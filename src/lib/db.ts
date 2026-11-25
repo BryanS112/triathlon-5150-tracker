@@ -1,7 +1,7 @@
 import postgres from "postgres";
 
 const DEFAULT_DATABASE_URL =
-  "postgresql://postgres:postgres@localhost:5432/triathlon_5150";
+  "postgresql://postgres:brayan123.@localhost:5432/triathlon_5150";
 
 export function getDatabaseUrl(): string {
   return process.env.DATABASE_URL || DEFAULT_DATABASE_URL;
@@ -11,8 +11,47 @@ export function isDatabaseConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL || DEFAULT_DATABASE_URL);
 }
 
+function parseConnectionParams(urlStr: string) {
+  const match = urlStr.match(
+    /^postgres(?:ql)?:\/\/([^:]+):(.*)@([^:/?]+)(?::(\d+))?\/([^?]+)/i
+  );
+  if (match) {
+    const [, rawUser, rawPass, host, portStr, rawDb] = match;
+    let password = rawPass;
+    try {
+      password = decodeURIComponent(rawPass);
+    } catch {
+      password = rawPass;
+    }
+    return {
+      host,
+      port: portStr ? Number(portStr) : 5432,
+      username: decodeURIComponent(rawUser),
+      password,
+      database: decodeURIComponent(rawDb),
+    };
+  }
+
+  const parsed = new URL(urlStr);
+  return {
+    host: parsed.hostname || "localhost",
+    port: parsed.port ? Number(parsed.port) : 5432,
+    username: decodeURIComponent(parsed.username || "postgres"),
+    password: decodeURIComponent(parsed.password || ""),
+    database: decodeURIComponent(
+      parsed.pathname.replace(/^\//, "") || "triathlon_5150"
+    ),
+  };
+}
+
 function createSqlClient() {
-  return postgres(getDatabaseUrl(), {
+  const params = parseConnectionParams(getDatabaseUrl());
+  return postgres({
+    host: params.host,
+    port: params.port,
+    username: params.username,
+    password: params.password,
+    database: params.database,
     max: 10,
     idle_timeout: 20,
     connect_timeout: 10,

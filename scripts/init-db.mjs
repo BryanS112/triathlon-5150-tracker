@@ -32,19 +32,51 @@ function loadEnvFile(filePath) {
 loadEnvFile(path.join(ROOT_DIR, ".env.local"));
 loadEnvFile(path.join(ROOT_DIR, ".env"));
 
-const databaseUrl = process.env.DATABASE_URL;
-
-if (!databaseUrl) {
-  console.error(
-    "❌ ERROR: No se encontró DATABASE_URL en .env.local.\n" +
-      'Agrega DATABASE_URL="postgresql://postgres:TU_CLAVE@localhost:5432/triathlon_5150" en .env.local'
+/**
+ * Extrae { host, port, username, password, database } soportando
+ * contraseñas con caracteres especiales ('.', '@', ':', '#', etc.).
+ */
+function parseConnectionParams(urlStr) {
+  const match = urlStr.match(
+    /^postgres(?:ql)?:\/\/([^:]+):(.*)@([^:/?]+)(?::(\d+))?\/([^?]+)/i
   );
-  process.exit(1);
+  if (match) {
+    const [, rawUser, rawPass, host, portStr, rawDb] = match;
+    let password = rawPass;
+    try {
+      password = decodeURIComponent(rawPass);
+    } catch {
+      password = rawPass;
+    }
+    return {
+      host,
+      port: portStr ? Number(portStr) : 5432,
+      username: decodeURIComponent(rawUser),
+      password,
+      database: decodeURIComponent(rawDb),
+    };
+  }
+
+  const parsed = new URL(urlStr);
+  return {
+    host: parsed.hostname || "localhost",
+    port: parsed.port ? Number(parsed.port) : 5432,
+    username: decodeURIComponent(parsed.username || "postgres"),
+    password: decodeURIComponent(parsed.password || ""),
+    database: decodeURIComponent(parsed.pathname.replace(/^\//, "") || "triathlon_5150"),
+  };
 }
 
-if (databaseUrl.includes("TU_CLAVE_POSTGRES")) {
+const databaseUrl =
+  process.env.DATABASE_URL ||
+  "postgresql://postgres:brayan123.@localhost:5432/triathlon_5150";
+
+if (
+  databaseUrl.includes("TU_CLAVE_POSTGRES") ||
+  databaseUrl.includes("PEGA_AQUI_TU_CLAVE_DE_POSTGRES")
+) {
   console.error(
-    "❌ ERROR: Aún tienes el marcador 'TU_CLAVE_POSTGRES' en DATABASE_URL dentro de .env.local.\n" +
+    "❌ ERROR: Aún tienes un marcador de contraseña en DATABASE_URL dentro de .env.local.\n" +
       "Reemplázalo por la contraseña real de tu usuario 'postgres' local antes de ejecutar npm run db:init."
   );
   process.exit(1);
@@ -56,15 +88,18 @@ if (!fs.existsSync(sqlFilePath)) {
   process.exit(1);
 }
 
-async function ensureDatabaseExists(targetUrlStr) {
-  const parsed = new URL(targetUrlStr);
-  const dbName = decodeURIComponent(parsed.pathname.replace(/^\//, ""));
+const connParams = parseConnectionParams(databaseUrl);
+
+async function ensureDatabaseExists(params) {
+  const dbName = params.database;
   if (!dbName || !/^[a-zA-Z0-9_]+$/.test(dbName)) return;
 
-  const adminUrl = new URL(targetUrlStr);
-  adminUrl.pathname = "/postgres";
-
-  const adminSql = postgres(adminUrl.toString(), {
+  const adminSql = postgres({
+    host: params.host,
+    port: params.port,
+    username: params.username,
+    password: params.password,
+    database: "postgres",
     max: 1,
     connect_timeout: 10,
     onnotice: () => {},
@@ -85,10 +120,12 @@ async function ensureDatabaseExists(targetUrlStr) {
 }
 
 async function main() {
-  console.log("🚀 Inicializando base de datos PostgreSQL para Triathlon 5150 Tracker...");
+  console.log(
+    `🚀 Conectando a PostgreSQL (${connParams.username}@${connParams.host}:${connParams.port}/${connParams.database})...`
+  );
 
   try {
-    await ensureDatabaseExists(databaseUrl);
+    await ensureDatabaseExists(connParams);
   } catch (err) {
     console.warn(
       "⚠️ Aviso al verificar/crear la base de datos desde 'postgres':",
@@ -96,7 +133,12 @@ async function main() {
     );
   }
 
-  const sql = postgres(databaseUrl, {
+  const sql = postgres({
+    host: connParams.host,
+    port: connParams.port,
+    username: connParams.username,
+    password: connParams.password,
+    database: connParams.database,
     max: 1,
     connect_timeout: 10,
     onnotice: () => {},
@@ -106,7 +148,9 @@ async function main() {
     const schemaSql = fs.readFileSync(sqlFilePath, "utf8");
     await sql.unsafe(schemaSql);
     console.log("✓ Esquema SQL (db/init.sql) aplicado correctamente.");
-    console.log("✓ Tablas listas: users, profiles, training_phases, planned_sessions, training_zones, completed_activities (workout_sessions), gym_exercises, strength_sets, daily_wellness (wellness_logs), integration_connections.");
+    console.log(
+      "✓ Tablas listas: users, profiles, training_phases, planned_sessions, training_zones, completed_activities (workout_sessions), gym_exercises, strength_sets, daily_wellness (wellness_logs), integration_connections."
+    );
   } catch (err) {
     console.error(
       "❌ Error al ejecutar db/init.sql:",

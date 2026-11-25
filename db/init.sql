@@ -1,5 +1,5 @@
 -- ============================================================================
--- Esquema PostgreSQL 16 puro para Triathlon 5150 Tracker (Cartagena)
+-- Esquema PostgreSQL nativo para Triathlon 5150 Tracker (Cartagena)
 -- Sin dependencias de Supabase (auth.users / auth.uid() / RLS)
 -- ============================================================================
 
@@ -108,7 +108,6 @@ create table if not exists public.completed_activities (
 create index if not exists idx_completed_activities_user_date
   on public.completed_activities(user_id, activity_date desc);
 
--- Vista/tabla workout_sessions consolidada para compatibilidad directa
 create or replace view public.workout_sessions as
   select * from public.completed_activities;
 
@@ -153,6 +152,9 @@ create table if not exists public.daily_wellness (
   created_at timestamptz default now() not null,
   unique (user_id, log_date)
 );
+
+create or replace view public.wellness_logs as
+  select * from public.daily_wellness;
 
 -- 9. INTEGRACIONES (Strava, Notion, Calendario .ics)
 create table if not exists public.integration_connections (

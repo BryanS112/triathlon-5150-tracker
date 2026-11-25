@@ -53,7 +53,7 @@ export default function LoginPage() {
       router.refresh();
     } catch {
       setErrorMessage(
-        "Ocurrió un error al conectar con el servidor local. Verifica que PostgreSQL esté activo en Docker."
+        "Ocurrió un error al conectar con PostgreSQL local. Verifica DATABASE_URL en .env.local y ejecuta npm run db:init."
       );
       setIsLoading(false);
     }

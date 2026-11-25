@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
   DEFAULT_5150_PHASES,
@@ -135,23 +136,32 @@ async function ensureMinimumProfile(
     { onConflict: "id", ignoreDuplicates: true }
   );
 
-  if (error) {
-    // Verificamos si el perfil ya existe a pesar del error (p. ej. políticas RLS solo de lectura/update)
-    const { data: existing } = await supabase
-      .from("profiles")
-      .select("id")
-      .eq("id", userId)
-      .maybeSingle();
+  if (!error) return { ok: true };
 
-    if (!existing) {
-      return {
-        ok: false,
-        error: `No se pudo inicializar el perfil del usuario en profiles: ${error.message}`,
-      };
-    }
+  const admin = createAdminClient();
+  if (admin) {
+    const { error: adminErr } = await admin.from("profiles").upsert(
+      {
+        id: userId,
+      },
+      { onConflict: "id", ignoreDuplicates: true }
+    );
+    if (!adminErr) return { ok: true };
   }
 
-  return { ok: true };
+  // Verificamos si el perfil ya existe a pesar del error (p. ej. políticas RLS solo de lectura/update)
+  const { data: existing } = await supabase
+    .from("profiles")
+    .select("id")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (existing) return { ok: true };
+
+  return {
+    ok: false,
+    error: error.message,
+  };
 }
 
 /**

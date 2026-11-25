@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { ZoneEntry, ZoneKey } from "@/types/database";
 
@@ -30,6 +31,38 @@ const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const ZONE_KEYS: ZoneKey[] = ["Z1", "Z2", "Z3", "Z4", "Z5"];
 const RPE_RANGE_REGEX = /^(10|[1-9])(\s*[-–]\s*(10|[1-9]))?$/;
 
+async function ensureMinimumProfile(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { error } = await supabase
+    .from("profiles")
+    .upsert({ id: userId }, { onConflict: "id", ignoreDuplicates: true });
+
+  if (!error) return { ok: true };
+
+  const admin = createAdminClient();
+  if (admin) {
+    const { error: adminErr } = await admin
+      .from("profiles")
+      .upsert({ id: userId }, { onConflict: "id", ignoreDuplicates: true });
+    if (!adminErr) return { ok: true };
+  }
+
+  const { data: existing } = await supabase
+    .from("profiles")
+    .select("id")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (existing) return { ok: true };
+
+  return {
+    ok: false,
+    error: error.message,
+  };
+}
+
 async function getAuthenticatedContext() {
   const supabase = await createClient();
   const {
@@ -38,11 +71,13 @@ async function getAuthenticatedContext() {
   } = await supabase.auth.getUser();
   if (error || !user) return null;
 
-  await supabase
-    .from("profiles")
-    .upsert({ id: user.id }, { onConflict: "id", ignoreDuplicates: true });
+  const profileCheck = await ensureMinimumProfile(supabase, user.id);
 
-  return { supabase, user };
+  return {
+    supabase,
+    user,
+    profileError: profileCheck.ok ? null : profileCheck.error,
+  };
 }
 
 function revalidateAll() {
@@ -95,20 +130,42 @@ export async function updateAthleteProfile(
   const roundedWeight =
     weight.value === null ? null : Math.round(weight.value * 100) / 100;
 
-  let { error } = await ctx.supabase.from("profiles").upsert(
-    {
-      id: ctx.user.id,
-      full_name: name,
-      target_race_name: raceName,
-      target_race_date: data.target_race_date,
-      height_cm: roundedHeight,
-      weight_kg: roundedWeight,
-      weight_is_confirmed: Boolean(data.weight_is_confirmed),
-    },
-    { onConflict: "id" }
-  );
+  const fullPayload = {
+    id: ctx.user.id,
+    full_name: name,
+    target_race_name: raceName,
+    target_race_date: data.target_race_date,
+    height_cm: roundedHeight,
+    weight_kg: roundedWeight,
+    weight_is_confirmed: Boolean(data.weight_is_confirmed),
+  };
 
-  // Fallback si la migración 003 (height_cm / weight_is_confirmed) aún no está aplicada en Supabase
+  let { error } = await ctx.supabase
+    .from("profiles")
+    .upsert(fullPayload, { onConflict: "id" });
+
+  // Si RLS permite UPDATE pero no INSERT sobre una fila existente en profiles
+  if (error) {
+    const updateRes = await ctx.supabase
+      .from("profiles")
+      .update({
+        full_name: name,
+        target_race_name: raceName,
+        target_race_date: data.target_race_date,
+        height_cm: roundedHeight,
+        weight_kg: roundedWeight,
+        weight_is_confirmed: Boolean(data.weight_is_confirmed),
+      })
+      .eq("id", ctx.user.id)
+      .select("id")
+      .maybeSingle();
+
+    if (!updateRes.error && updateRes.data?.id) {
+      error = null;
+    }
+  }
+
+  // Fallback si la migración 003 (height_cm / weight_is_confirmed) aún no está aplicada
   if (
     error &&
     (error.message.includes("height_cm") ||
@@ -130,7 +187,7 @@ export async function updateAthleteProfile(
   if (error) {
     return {
       ok: false,
-      error: `No se pudo guardar el perfil: ${error.message}`,
+      error: error.message,
     };
   }
   revalidateAll();

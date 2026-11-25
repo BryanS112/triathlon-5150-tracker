@@ -1,0 +1,54 @@
+import postgres from "postgres";
+
+const DEFAULT_DATABASE_URL =
+  "postgresql://triathlon:triathlon123@localhost:5432/triathlon_5150";
+
+export function getDatabaseUrl(): string {
+  return process.env.DATABASE_URL || DEFAULT_DATABASE_URL;
+}
+
+export function isDatabaseConfigured(): boolean {
+  return Boolean(process.env.DATABASE_URL || DEFAULT_DATABASE_URL);
+}
+
+function createSqlClient() {
+  return postgres(getDatabaseUrl(), {
+    max: 10,
+    idle_timeout: 20,
+    connect_timeout: 10,
+    types: {
+      // OID 1082 = DATE -> mantener siempre como string "YYYY-MM-DD"
+      date: {
+        to: 1082,
+        from: [1082],
+        serialize: (value: string) => value,
+        parse: (value: string) => value,
+      },
+      // OID 1700 = NUMERIC -> convertir a number de JS
+      numeric: {
+        to: 1700,
+        from: [1700],
+        serialize: (value: number | string) => String(value),
+        parse: (value: string) => Number(value),
+      },
+      // OID 1114 / 1184 = TIMESTAMP / TIMESTAMPTZ -> string ISO
+      timestamptz: {
+        to: 1184,
+        from: [1114, 1184],
+        serialize: (value: string | Date) =>
+          value instanceof Date ? value.toISOString() : value,
+        parse: (value: string) => new Date(value).toISOString(),
+      },
+    },
+  });
+}
+
+const globalForDb = globalThis as unknown as {
+  __triathlonSql?: ReturnType<typeof createSqlClient>;
+};
+
+export const sql = globalForDb.__triathlonSql ?? createSqlClient();
+
+if (process.env.NODE_ENV !== "production") {
+  globalForDb.__triathlonSql = sql;
+}

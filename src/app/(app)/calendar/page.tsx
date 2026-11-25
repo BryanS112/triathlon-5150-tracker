@@ -1,7 +1,8 @@
 import * as React from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { sql } from "@/lib/db";
+import { getAuthenticatedUser } from "@/lib/session";
 import { CalendarView } from "@/components/calendar/CalendarView";
 import { addDays, parseISODate, toISODate } from "@/lib/date-utils";
 import { getTodayISO } from "@/lib/today";
@@ -53,52 +54,48 @@ async function CalendarContent() {
   > = [];
   let notionConnected = false;
 
-  if (
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  ) {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
+  try {
+    const user = await getAuthenticatedUser();
     if (user) {
-      const [phasesRes, sessionsRes, activitiesRes, notionRes] =
+      const [phasesRows, sessionsRows, activitiesRows, notionRows] =
         await Promise.all([
-          supabase
-            .from("training_phases")
-            .select("*")
-            .eq("user_id", user.id)
-            .order("phase_order", { ascending: true }),
-          supabase
-            .from("planned_sessions")
-            .select("*")
-            .eq("user_id", user.id)
-            .order("scheduled_date", { ascending: true })
-            .order("scheduled_time", { ascending: true, nullsFirst: false }),
-          supabase
-            .from("completed_activities")
-            .select("id, activity_date, planned_session_id")
-            .eq("user_id", user.id)
-            .gte("activity_date", historyFromISO)
-            .lte("activity_date", todayISO),
-          // Solo existencia: nunca se leen los tokens
-          supabase
-            .from("integration_connections")
-            .select("id")
-            .eq("user_id", user.id)
-            .eq("provider", "notion")
-            .maybeSingle(),
+          sql<TrainingPhase[]>`
+            select *
+            from public.training_phases
+            where user_id = ${user.id}
+            order by phase_order asc
+          `,
+          sql<PlannedSession[]>`
+            select *
+            from public.planned_sessions
+            where user_id = ${user.id}
+            order by scheduled_date asc, scheduled_time asc nulls last
+          `,
+          sql<
+            Pick<CompletedActivity, "id" | "activity_date" | "planned_session_id">[]
+          >`
+            select id, activity_date, planned_session_id
+            from public.completed_activities
+            where user_id = ${user.id}
+              and activity_date >= ${historyFromISO}
+              and activity_date <= ${todayISO}
+          `,
+          sql<{ id: string }[]>`
+            select id
+            from public.integration_connections
+            where user_id = ${user.id}
+              and provider = 'notion'
+            limit 1
+          `,
         ]);
-      notionConnected = Boolean(notionRes.data);
 
-      phases = (phasesRes.data as TrainingPhase[] | null) ?? [];
-      sessions = (sessionsRes.data as PlannedSession[] | null) ?? [];
-      completedActivities =
-        (activitiesRes.data as Array<
-          Pick<CompletedActivity, "id" | "activity_date" | "planned_session_id">
-        > | null) ?? [];
+      phases = phasesRows;
+      sessions = sessionsRows;
+      completedActivities = activitiesRows;
+      notionConnected = notionRows.length > 0;
     }
+  } catch (err) {
+    console.error("[calendar] PostgreSQL query error:", err);
   }
 
   const streak = calculateTrainingStreak({

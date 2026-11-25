@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { sql } from "@/lib/db";
 
 export const STRAVA_TOKEN_URL = "https://www.strava.com/oauth/token";
 
@@ -19,12 +19,17 @@ interface StravaTokenResponse {
   athlete?: { id: number };
 }
 
+interface StravaConnectionRow {
+  access_token: string | null;
+  refresh_token: string | null;
+  expires_at: string | null;
+}
+
 /**
  * Devuelve un access_token válido; lo renueva si expira en <60 s.
  * SOLO servidor: los tokens nunca salen de aquí.
  */
 export async function getValidStravaToken(
-  supabase: SupabaseClient,
   userId: string
 ): Promise<{ ok: true; token: string } | { ok: false; error: string }> {
   if (!isStravaConfigured()) {
@@ -35,12 +40,13 @@ export async function getValidStravaToken(
     };
   }
 
-  const { data: row } = await supabase
-    .from("integration_connections")
-    .select("access_token, refresh_token, expires_at")
-    .eq("user_id", userId)
-    .eq("provider", "strava")
-    .maybeSingle();
+  const rows = await sql<StravaConnectionRow[]>`
+    select access_token, refresh_token, expires_at
+    from public.integration_connections
+    where user_id = ${userId} and provider = 'strava'
+    limit 1
+  `;
+  const row = rows[0];
 
   if (!row?.access_token || !row.refresh_token) {
     return { ok: false, error: "Strava no está conectado." };
@@ -48,7 +54,7 @@ export async function getValidStravaToken(
 
   const expiresMs = row.expires_at ? new Date(row.expires_at).getTime() : 0;
   if (expiresMs - Date.now() > 60_000) {
-    return { ok: true, token: row.access_token as string };
+    return { ok: true, token: row.access_token };
   }
 
   const res = await fetch(STRAVA_TOKEN_URL, {
@@ -58,7 +64,7 @@ export async function getValidStravaToken(
       client_id: process.env.STRAVA_CLIENT_ID as string,
       client_secret: process.env.STRAVA_CLIENT_SECRET as string,
       grant_type: "refresh_token",
-      refresh_token: row.refresh_token as string,
+      refresh_token: row.refresh_token,
     }),
     cache: "no-store",
   });
@@ -71,16 +77,17 @@ export async function getValidStravaToken(
   }
 
   const tokens = (await res.json()) as StravaTokenResponse;
-  await supabase
-    .from("integration_connections")
-    .update({
-      access_token: tokens.access_token,
-      refresh_token: tokens.refresh_token,
-      expires_at: new Date(tokens.expires_at * 1000).toISOString(),
-      updated_at: new Date().toISOString(),
-    })
-    .eq("user_id", userId)
-    .eq("provider", "strava");
+  const expiresAtIso = new Date(tokens.expires_at * 1000).toISOString();
+
+  await sql`
+    update public.integration_connections
+    set
+      access_token = ${tokens.access_token},
+      refresh_token = ${tokens.refresh_token},
+      expires_at = ${expiresAtIso},
+      updated_at = now()
+    where user_id = ${userId} and provider = 'strava'
+  `;
 
   return { ok: true, token: tokens.access_token };
 }

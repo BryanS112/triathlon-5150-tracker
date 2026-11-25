@@ -1,7 +1,8 @@
 import * as React from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { sql } from "@/lib/db";
+import { getAuthenticatedUser } from "@/lib/session";
 import {
   addDays,
   getStartOfWeek,
@@ -98,106 +99,114 @@ async function ReportContent({
   let alertActivities: CompletedActivity[] = [];
   let alertWellness: DailyWellness[] = [];
 
-  if (
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  ) {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
+  try {
+    const user = await getAuthenticatedUser();
     if (user) {
+      const alertFromISO = toISODate(addDays(todayDate, -55));
       const [
-        profileRes,
-        phasesRes,
-        plannedRes,
-        activitiesRes,
-        exercisesRes,
-        wellnessRes,
-        zonesRes,
-        alertActsRes,
-        alertWellRes,
+        profileRows,
+        phasesRows,
+        plannedRows,
+        activitiesRows,
+        exercisesRows,
+        wellnessRows,
+        zonesRows,
+        alertActsRows,
+        alertWellRows,
       ] = await Promise.all([
-        supabase
-          .from("profiles")
-          .select("full_name, target_race_name, target_race_date, weight_kg")
-          .eq("id", user.id)
-          .maybeSingle(),
-        supabase
-          .from("training_phases")
-          .select("*")
-          .eq("user_id", user.id)
-          .order("phase_order", { ascending: true }),
-        supabase
-          .from("planned_sessions")
-          .select("*")
-          .eq("user_id", user.id)
-          .gte("scheduled_date", weekStartISO)
-          .lte("scheduled_date", weekEndISO)
-          .order("scheduled_date", { ascending: true })
-          .order("scheduled_time", { ascending: true, nullsFirst: false }),
-        supabase
-          .from("completed_activities")
-          .select("*")
-          .eq("user_id", user.id)
-          .gte("activity_date", weekStartISO)
-          .lte("activity_date", weekEndISO)
-          .order("activity_date", { ascending: true })
-          .order("created_at", { ascending: true }),
-        supabase.from("gym_exercises").select("*").eq("user_id", user.id),
-        supabase
-          .from("daily_wellness")
-          .select("*")
-          .eq("user_id", user.id)
-          .gte("log_date", weekStartISO)
-          .lte("log_date", weekEndISO)
-          .order("log_date", { ascending: true }),
-        supabase.from("training_zones").select("*").eq("user_id", user.id),
-        // Datos recientes (hasta hoy) para las alertas activas
-        supabase
-          .from("completed_activities")
-          .select("*")
-          .eq("user_id", user.id)
-          .gte("activity_date", toISODate(addDays(todayDate, -55)))
-          .lte("activity_date", todayISO),
-        supabase
-          .from("daily_wellness")
-          .select("*")
-          .eq("user_id", user.id)
-          .order("log_date", { ascending: false })
-          .limit(7),
+        sql<
+          Pick<
+            Profile,
+            "full_name" | "target_race_name" | "target_race_date" | "weight_kg"
+          >[]
+        >`
+          select full_name, target_race_name, target_race_date, weight_kg
+          from public.profiles
+          where id = ${user.id}
+          limit 1
+        `,
+        sql<TrainingPhase[]>`
+          select *
+          from public.training_phases
+          where user_id = ${user.id}
+          order by phase_order asc
+        `,
+        sql<PlannedSession[]>`
+          select *
+          from public.planned_sessions
+          where user_id = ${user.id}
+            and scheduled_date >= ${weekStartISO}
+            and scheduled_date <= ${weekEndISO}
+          order by scheduled_date asc, scheduled_time asc nulls last
+        `,
+        sql<CompletedActivity[]>`
+          select *
+          from public.completed_activities
+          where user_id = ${user.id}
+            and activity_date >= ${weekStartISO}
+            and activity_date <= ${weekEndISO}
+          order by activity_date asc, created_at asc
+        `,
+        sql<GymExercise[]>`
+          select *
+          from public.gym_exercises
+          where user_id = ${user.id}
+        `,
+        sql<DailyWellness[]>`
+          select *
+          from public.daily_wellness
+          where user_id = ${user.id}
+            and log_date >= ${weekStartISO}
+            and log_date <= ${weekEndISO}
+          order by log_date asc
+        `,
+        sql<TrainingZone[]>`
+          select *
+          from public.training_zones
+          where user_id = ${user.id}
+        `,
+        sql<CompletedActivity[]>`
+          select *
+          from public.completed_activities
+          where user_id = ${user.id}
+            and activity_date >= ${alertFromISO}
+            and activity_date <= ${todayISO}
+        `,
+        sql<DailyWellness[]>`
+          select *
+          from public.daily_wellness
+          where user_id = ${user.id}
+          order by log_date desc
+          limit 7
+        `,
       ]);
-      trainingZones = (zonesRes.data as TrainingZone[] | null) ?? [];
-      alertActivities = (alertActsRes.data as CompletedActivity[] | null) ?? [];
-      alertWellness = (alertWellRes.data as DailyWellness[] | null) ?? [];
 
-      profile =
-        (profileRes.data as Pick<
-          Profile,
-          "full_name" | "target_race_name" | "target_race_date" | "weight_kg"
-        > | null) ?? null;
-      phases = (phasesRes.data as TrainingPhase[] | null) ?? [];
-      plannedSessions = (plannedRes.data as PlannedSession[] | null) ?? [];
-      completedActivities =
-        (activitiesRes.data as CompletedActivity[] | null) ?? [];
-      gymExercises = (exercisesRes.data as GymExercise[] | null) ?? [];
-      wellnessLogs = (wellnessRes.data as DailyWellness[] | null) ?? [];
+      profile = profileRows[0] ?? null;
+      phases = phasesRows;
+      plannedSessions = plannedRows;
+      completedActivities = activitiesRows;
+      gymExercises = exercisesRows;
+      wellnessLogs = wellnessRows;
+      trainingZones = zonesRows;
+      alertActivities = alertActsRows;
+      alertWellness = alertWellRows;
 
       const gymActivityIds = completedActivities
         .filter((a) => a.discipline === "gym")
         .map((a) => a.id);
 
       if (gymActivityIds.length > 0) {
-        const { data: setsData } = await supabase
-          .from("strength_sets")
-          .select("*")
-          .eq("user_id", user.id)
-          .in("activity_id", gymActivityIds)
-          .order("set_number", { ascending: true });
-        strengthSets = (setsData as StrengthSet[] | null) ?? [];
+        strengthSets = await sql<StrengthSet[]>`
+          select *
+          from public.strength_sets
+          where user_id = ${user.id}
+            and activity_id in ${sql(gymActivityIds)}
+          order by set_number asc
+        `;
       }
     }
+  } catch (err) {
+    console.error("[report] PostgreSQL query error:", err);
   }
 
   const summary = compileWeeklyReportSummary({

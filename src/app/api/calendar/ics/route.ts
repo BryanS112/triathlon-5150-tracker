@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { sql } from "@/lib/db";
 import { getTodayISO } from "@/lib/today";
 import { addDays, parseISODate, toISODate } from "@/lib/date-utils";
 import { DISCIPLINE_CONFIG, SESSION_STATUS_CONFIG } from "@/lib/constants";
@@ -116,35 +116,34 @@ export async function GET(request: Request) {
     return new Response("Token inválido", { status: 401 });
   }
 
-  const admin = createAdminClient();
-  if (!admin) {
-    return new Response("Servicio no configurado", { status: 503 });
+  try {
+    const connRows = await sql<{ user_id: string }[]>`
+      select user_id
+      from public.integration_connections
+      where provider = 'calendar_ics'
+        and config->>'ics_token' = ${token}
+      limit 1
+    `;
+    const conn = connRows[0];
+    if (!conn) return new Response("Token inválido", { status: 401 });
+
+    const from = toISODate(addDays(parseISODate(getTodayISO()), -30));
+    const sessions = await sql<PlannedSession[]>`
+      select *
+      from public.planned_sessions
+      where user_id = ${conn.user_id}
+        and scheduled_date >= ${from}
+      order by scheduled_date asc
+    `;
+
+    return new Response(buildCalendar(sessions), {
+      headers: {
+        "Content-Type": "text/calendar; charset=utf-8",
+        "Content-Disposition": 'inline; filename="5150-tracker.ics"',
+        "Cache-Control": "no-store",
+      },
+    });
+  } catch {
+    return new Response("Error al leer el calendario", { status: 500 });
   }
-
-  const { data: conn } = await admin
-    .from("integration_connections")
-    .select("user_id")
-    .eq("provider", "calendar_ics")
-    .eq("config->>ics_token", token)
-    .maybeSingle();
-
-  if (!conn) return new Response("Token inválido", { status: 401 });
-
-  const from = toISODate(addDays(parseISODate(getTodayISO()), -30));
-  const { data: sessions, error } = await admin
-    .from("planned_sessions")
-    .select("*")
-    .eq("user_id", conn.user_id)
-    .gte("scheduled_date", from)
-    .order("scheduled_date", { ascending: true });
-
-  if (error) return new Response("Error al leer el calendario", { status: 500 });
-
-  return new Response(buildCalendar((sessions as PlannedSession[]) ?? []), {
-    headers: {
-      "Content-Type": "text/calendar; charset=utf-8",
-      "Content-Disposition": 'inline; filename="5150-tracker.ics"',
-      "Cache-Control": "no-store",
-    },
-  });
 }

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/session";
 import { getAppUrl, isStravaConfigured } from "@/lib/strava";
 
 export async function GET(request: NextRequest) {
@@ -9,10 +9,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${base}/integrations?strava=not_configured`);
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthenticatedUser();
   if (!user) return NextResponse.redirect(`${base}/login`);
 
   const state = crypto.randomUUID();

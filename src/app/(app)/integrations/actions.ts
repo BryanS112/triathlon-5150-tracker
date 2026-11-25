@@ -2,7 +2,8 @@
 
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { sql } from "@/lib/db";
+import { getAuthenticatedUser } from "@/lib/session";
 import { getValidStravaToken } from "@/lib/strava";
 import { addDays, parseISODate, toISODate } from "@/lib/date-utils";
 import { DISCIPLINE_CONFIG, SESSION_STATUS_CONFIG } from "@/lib/constants";
@@ -18,49 +19,46 @@ export type ActionResult<T = undefined> =
   | { ok: false; error: string };
 
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
-
-async function getAuthenticatedContext() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-  if (error || !user) return null;
-
-  await supabase
-    .from("profiles")
-    .upsert({ id: user.id }, { onConflict: "id", ignoreDuplicates: true });
-
-  return { supabase, user };
-}
-
 const NO_SESSION = "Debes iniciar sesión para continuar.";
 
 /* ----------------------------- Calendar .ics ----------------------------- */
 
 export async function generateIcsToken(): Promise<ActionResult> {
-  const ctx = await getAuthenticatedContext();
-  if (!ctx) return { ok: false, error: NO_SESSION };
+  const user = await getAuthenticatedUser();
+  if (!user) return { ok: false, error: NO_SESSION };
 
   const token = randomBytes(24).toString("hex");
-  const { error } = await ctx.supabase.from("integration_connections").upsert(
-    {
-      user_id: ctx.user.id,
-      provider: "calendar_ics",
-      config: { ics_token: token },
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "user_id,provider" }
-  );
+  const configJson = JSON.stringify({ ics_token: token });
 
-  if (error) {
+  try {
+    await sql`
+      insert into public.integration_connections (
+        user_id,
+        provider,
+        config,
+        updated_at
+      )
+      values (
+        ${user.id},
+        'calendar_ics',
+        ${configJson}::jsonb,
+        now()
+      )
+      on conflict (user_id, provider) do update set
+        config = excluded.config,
+        updated_at = now()
+    `;
+
+    revalidatePath("/integrations");
+    return { ok: true, data: undefined };
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No se pudo generar el enlace del calendario: ${error.message}`,
+      error: `No se pudo generar el enlace del calendario: ${msg}`,
     };
   }
-  revalidatePath("/integrations");
-  return { ok: true, data: undefined };
 }
 
 /* -------------------------------- Conexiones ----------------------------- */
@@ -71,25 +69,27 @@ export async function disconnectProvider(
   if (!["strava", "notion", "calendar_ics"].includes(provider)) {
     return { ok: false, error: "Proveedor no válido." };
   }
-  const ctx = await getAuthenticatedContext();
-  if (!ctx) return { ok: false, error: NO_SESSION };
+  const user = await getAuthenticatedUser();
+  if (!user) return { ok: false, error: NO_SESSION };
 
-  const { error } = await ctx.supabase
-    .from("integration_connections")
-    .delete()
-    .eq("user_id", ctx.user.id)
-    .eq("provider", provider);
+  try {
+    await sql`
+      delete from public.integration_connections
+      where user_id = ${user.id} and provider = ${provider}
+    `;
 
-  if (error) {
+    revalidatePath("/integrations");
+    revalidatePath("/calendar");
+    revalidatePath("/endurance");
+    return { ok: true, data: undefined };
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No se pudo desconectar la integración: ${error.message}`,
+      error: `No se pudo desconectar la integración: ${msg}`,
     };
   }
-  revalidatePath("/integrations");
-  revalidatePath("/calendar");
-  revalidatePath("/endurance");
-  return { ok: true, data: undefined };
 }
 
 /* --------------------------------- Strava -------------------------------- */
@@ -122,10 +122,10 @@ function mapStravaSport(
 export async function syncStravaActivities(): Promise<
   ActionResult<{ inserted: number; duplicates: number; ignored: number }>
 > {
-  const ctx = await getAuthenticatedContext();
-  if (!ctx) return { ok: false, error: NO_SESSION };
+  const user = await getAuthenticatedUser();
+  if (!user) return { ok: false, error: NO_SESSION };
 
-  const tokenRes = await getValidStravaToken(ctx.supabase, ctx.user.id);
+  const tokenRes = await getValidStravaToken(user.id);
   if (!tokenRes.ok) return { ok: false, error: tokenRes.error };
 
   let activities: StravaActivity[];
@@ -152,76 +152,104 @@ export async function syncStravaActivities(): Promise<
   }
 
   let ignored = 0;
-  const rows: Record<string, unknown>[] = [];
+  let totalValid = 0;
+  let inserted = 0;
 
-  for (const a of activities) {
-    const mapped = mapStravaSport(a.sport_type ?? a.type ?? "");
-    if (!mapped) {
-      ignored++;
-      continue;
-    }
-    const durationMin = Math.max(1, Math.round(a.moving_time / 60));
-    const distanceKm = a.distance > 0 ? Math.round((a.distance / 1000) * 100) / 100 : null;
+  try {
+    for (const a of activities) {
+      const mapped = mapStravaSport(a.sport_type ?? a.type ?? "");
+      if (!mapped) {
+        ignored++;
+        continue;
+      }
+      totalValid++;
 
-    rows.push({
-      user_id: ctx.user.id,
-      activity_date: a.start_date_local.slice(0, 10),
-      discipline: mapped.discipline,
-      source: "strava",
-      external_id: String(a.id),
-      title: a.name?.trim() || "Actividad de Strava",
-      duration_min: durationMin,
-      distance_km: distanceKm,
-      elevation_gain_m:
+      const durationMin = Math.max(1, Math.round(a.moving_time / 60));
+      const distanceKm =
+        a.distance > 0 ? Math.round((a.distance / 1000) * 100) / 100 : null;
+      const elevationGainM =
         a.total_elevation_gain !== undefined
           ? Math.round(a.total_elevation_gain)
-          : null,
-      avg_pace_sec_km:
+          : null;
+      const avgPaceSecKm =
         mapped.discipline !== "bike" && distanceKm
           ? Math.round((durationMin * 60) / distanceKm)
-          : null,
-      avg_speed_kmh:
+          : null;
+      const avgSpeedKmh =
         mapped.discipline === "bike" && distanceKm
           ? Math.round((distanceKm / (durationMin / 60)) * 100) / 100
-          : null,
-      avg_cadence: a.average_cadence
+          : null;
+      const avgCadence = a.average_cadence
         ? Math.round(
-            mapped.discipline === "run" ? a.average_cadence * 2 : a.average_cadence
+            mapped.discipline === "run"
+              ? a.average_cadence * 2
+              : a.average_cadence
           )
-        : null,
-      avg_hr: a.average_heartrate ? Math.round(a.average_heartrate) : null,
-      max_hr: a.max_heartrate ? Math.round(a.max_heartrate) : null,
-      bike_type: mapped.bike,
-    });
-  }
+        : null;
+      const avgHr = a.average_heartrate
+        ? Math.round(a.average_heartrate)
+        : null;
+      const maxHr = a.max_heartrate ? Math.round(a.max_heartrate) : null;
 
-  let inserted = 0;
-  if (rows.length > 0) {
-    // Nunca se envía session_load (columna GENERATED)
-    const { data, error } = await ctx.supabase
-      .from("completed_activities")
-      .upsert(rows, {
-        onConflict: "user_id,source,external_id",
-        ignoreDuplicates: true,
-      })
-      .select("id");
+      const resRows = await sql<{ id: string }[]>`
+        insert into public.completed_activities (
+          user_id,
+          activity_date,
+          discipline,
+          source,
+          external_id,
+          title,
+          duration_min,
+          distance_km,
+          elevation_gain_m,
+          avg_pace_sec_km,
+          avg_speed_kmh,
+          avg_cadence,
+          avg_hr,
+          max_hr,
+          bike_type
+        )
+        values (
+          ${user.id},
+          ${a.start_date_local.slice(0, 10)},
+          ${mapped.discipline},
+          'strava',
+          ${String(a.id)},
+          ${a.name?.trim() || "Actividad de Strava"},
+          ${durationMin},
+          ${distanceKm},
+          ${elevationGainM},
+          ${avgPaceSecKm},
+          ${avgSpeedKmh},
+          ${avgCadence},
+          ${avgHr},
+          ${maxHr},
+          ${mapped.bike}
+        )
+        on conflict (user_id, source, external_id) do nothing
+        returning id
+      `;
 
-    if (error) {
-      return {
-        ok: false,
-        error: `No se pudieron guardar las actividades de Strava: ${error.message}`,
-      };
+      if (resRows.length > 0) {
+        inserted++;
+      }
     }
-    inserted = data?.length ?? 0;
-  }
 
-  revalidatePath("/endurance");
-  revalidatePath("/integrations");
-  revalidatePath("/");
-  return {
-    ok: true,
-    data: { inserted, duplicates: rows.length - inserted, ignored },
-  };
+    revalidatePath("/endurance");
+    revalidatePath("/integrations");
+    revalidatePath("/");
+    return {
+      ok: true,
+      data: { inserted, duplicates: totalValid - inserted, ignored },
+    };
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
+    return {
+      ok: false,
+      error: `No se pudieron guardar las actividades de Strava: ${msg}`,
+    };
+  }
 }
 
 /* --------------------------------- Notion -------------------------------- */
@@ -230,35 +258,49 @@ export async function saveNotionConfig(
   token: string,
   databaseId: string
 ): Promise<ActionResult> {
-  const ctx = await getAuthenticatedContext();
-  if (!ctx) return { ok: false, error: NO_SESSION };
+  const user = await getAuthenticatedUser();
+  if (!user) return { ok: false, error: NO_SESSION };
 
   const cleanToken = token.trim();
-  // Acepta URL completa o ID con/sin guiones
   const idMatch = databaseId.replace(/-/g, "").match(/[a-f0-9]{32}/i);
   if (!cleanToken) return { ok: false, error: "El token de Notion es obligatorio." };
   if (!idMatch) return { ok: false, error: "El ID de la base de datos no es válido." };
 
-  const { error } = await ctx.supabase.from("integration_connections").upsert(
-    {
-      user_id: ctx.user.id,
-      provider: "notion",
-      access_token: cleanToken,
-      config: { database_id: idMatch[0].toLowerCase() },
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "user_id,provider" }
-  );
+  const configJson = JSON.stringify({ database_id: idMatch[0].toLowerCase() });
 
-  if (error) {
+  try {
+    await sql`
+      insert into public.integration_connections (
+        user_id,
+        provider,
+        access_token,
+        config,
+        updated_at
+      )
+      values (
+        ${user.id},
+        'notion',
+        ${cleanToken},
+        ${configJson}::jsonb,
+        now()
+      )
+      on conflict (user_id, provider) do update set
+        access_token = excluded.access_token,
+        config = excluded.config,
+        updated_at = now()
+    `;
+
+    revalidatePath("/integrations");
+    revalidatePath("/calendar");
+    return { ok: true, data: undefined };
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No se pudo guardar la configuración de Notion: ${error.message}`,
+      error: `No se pudo guardar la configuración de Notion: ${msg}`,
     };
   }
-  revalidatePath("/integrations");
-  revalidatePath("/calendar");
-  return { ok: true, data: undefined };
 }
 
 const NOTION_HEADERS = (token: string) => ({
@@ -301,35 +343,36 @@ async function notionError(res: Response): Promise<string> {
 export async function syncWeekToNotion(
   weekStartISO: string
 ): Promise<ActionResult<{ created: number; updated: number }>> {
-  const ctx = await getAuthenticatedContext();
-  if (!ctx) return { ok: false, error: NO_SESSION };
+  const user = await getAuthenticatedUser();
+  if (!user) return { ok: false, error: NO_SESSION };
   if (!ISO_DATE_REGEX.test(weekStartISO)) {
     return { ok: false, error: "La fecha de la semana no es válida." };
   }
 
-  const { data: conn } = await ctx.supabase
-    .from("integration_connections")
-    .select("access_token, config")
-    .eq("user_id", ctx.user.id)
-    .eq("provider", "notion")
-    .maybeSingle();
-
-  const databaseId = (conn?.config as { database_id?: string } | null)?.database_id;
+  const connRows = await sql<
+    { access_token: string | null; config: { database_id?: string } | null }[]
+  >`
+    select access_token, config
+    from public.integration_connections
+    where user_id = ${user.id} and provider = 'notion'
+    limit 1
+  `;
+  const conn = connRows[0];
+  const databaseId = conn?.config?.database_id;
   if (!conn?.access_token || !databaseId) {
     return { ok: false, error: "Notion no está conectado." };
   }
-  const token = conn.access_token as string;
+  const token = conn.access_token;
 
   const weekEnd = toISODate(addDays(parseISODate(weekStartISO), 6));
-  const { data: sessions, error } = await ctx.supabase
-    .from("planned_sessions")
-    .select("*")
-    .eq("user_id", ctx.user.id)
-    .gte("scheduled_date", weekStartISO)
-    .lte("scheduled_date", weekEnd)
-    .order("scheduled_date", { ascending: true });
-
-  if (error) return { ok: false, error: "No se pudieron leer las sesiones de la semana." };
+  const sessions = await sql<PlannedSession[]>`
+    select *
+    from public.planned_sessions
+    where user_id = ${user.id}
+      and scheduled_date >= ${weekStartISO}
+      and scheduled_date <= ${weekEnd}
+    order by scheduled_date asc
+  `;
 
   let created = 0;
   let updated = 0;
@@ -346,17 +389,17 @@ export async function syncWeekToNotion(
     });
     if (!res.ok) return { ok: false, error: await notionError(res) };
     const page = (await res.json()) as { id: string };
-    await ctx.supabase
-      .from("planned_sessions")
-      .update({ notion_page_id: page.id })
-      .eq("id", s.id)
-      .eq("user_id", ctx.user.id);
+    await sql`
+      update public.planned_sessions
+      set notion_page_id = ${page.id}
+      where id = ${s.id} and user_id = ${user.id}
+    `;
     created++;
     return { ok: true, data: undefined };
   };
 
   try {
-    for (const s of (sessions as PlannedSession[]) ?? []) {
+    for (const s of sessions) {
       if (s.notion_page_id) {
         const res = await fetch(`https://api.notion.com/v1/pages/${s.notion_page_id}`, {
           method: "PATCH",
@@ -368,7 +411,6 @@ export async function syncWeekToNotion(
           updated++;
           continue;
         }
-        // Página borrada/archivada en Notion: se vuelve a crear
         if (res.status === 404) {
           const r = await createPage(s);
           if (!r.ok) return r;

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
+import { sql } from "@/lib/db";
+import { getAuthenticatedUser } from "@/lib/session";
 import { getAppUrl, isStravaConfigured, STRAVA_TOKEN_URL } from "@/lib/strava";
 
 export async function GET(request: NextRequest) {
@@ -26,10 +26,7 @@ export async function GET(request: NextRequest) {
   if (params.get("error") || !code) return done("denied");
   if (!state || !expected || state !== expected) return done("invalid_state");
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthenticatedUser();
   if (!user) return NextResponse.redirect(`${base}/login`);
 
   const tokenRes = await fetch(STRAVA_TOKEN_URL, {
@@ -56,83 +53,50 @@ export async function GET(request: NextRequest) {
     athlete?: { id: number };
   };
 
-  const admin = createAdminClient();
+  try {
+    const expiresAtIso = new Date(tokens.expires_at * 1000).toISOString();
+    const externalAccountId = tokens.athlete?.id
+      ? String(tokens.athlete.id)
+      : null;
 
-  // 1. Asegura que exista la fila mínima en public.profiles (FK user_id -> profiles.id)
-  const { error: profileError } = await supabase
-    .from("profiles")
-    .upsert({ id: user.id }, { onConflict: "id", ignoreDuplicates: true });
+    await sql`
+      insert into public.profiles (id)
+      values (${user.id})
+      on conflict (id) do nothing
+    `;
 
-  if (profileError) {
-    console.error("[strava/callback] profiles upsert warning:", profileError);
-    if (admin) {
-      await admin
-        .from("profiles")
-        .upsert({ id: user.id }, { onConflict: "id", ignoreDuplicates: true });
-    }
-  }
+    await sql`
+      insert into public.integration_connections (
+        user_id,
+        provider,
+        access_token,
+        refresh_token,
+        expires_at,
+        external_account_id,
+        updated_at
+      )
+      values (
+        ${user.id},
+        'strava',
+        ${tokens.access_token},
+        ${tokens.refresh_token},
+        ${expiresAtIso},
+        ${externalAccountId},
+        now()
+      )
+      on conflict (user_id, provider) do update set
+        access_token = excluded.access_token,
+        refresh_token = excluded.refresh_token,
+        expires_at = excluded.expires_at,
+        external_account_id = excluded.external_account_id,
+        updated_at = now()
+    `;
 
-  // 2. Guarda los tokens de Strava en public.integration_connections
-  const payload = {
-    user_id: user.id,
-    provider: "strava" as const,
-    access_token: tokens.access_token,
-    refresh_token: tokens.refresh_token,
-    expires_at: new Date(tokens.expires_at * 1000).toISOString(),
-    external_account_id: tokens.athlete?.id ? String(tokens.athlete.id) : null,
-    updated_at: new Date().toISOString(),
-  };
-
-  let { error } = await supabase
-    .from("integration_connections")
-    .upsert(payload, { onConflict: "user_id,provider" });
-
-  // Fallback si upsert falla por políticas separadas de INSERT/UPDATE
-  if (error) {
-    const { data: existingConn } = await supabase
-      .from("integration_connections")
-      .select("id")
-      .eq("user_id", user.id)
-      .eq("provider", "strava")
-      .maybeSingle();
-
-    if (existingConn?.id) {
-      const upd = await supabase
-        .from("integration_connections")
-        .update({
-          access_token: payload.access_token,
-          refresh_token: payload.refresh_token,
-          expires_at: payload.expires_at,
-          external_account_id: payload.external_account_id,
-          updated_at: payload.updated_at,
-        })
-        .eq("id", existingConn.id);
-      if (!upd.error) error = null;
-    } else {
-      const ins = await supabase
-        .from("integration_connections")
-        .insert(payload);
-      if (!ins.error) error = null;
-    }
-  }
-
-  // Fallback con admin client si está configurado y RLS bloqueó el guardado
-  if (error && admin) {
-    const adminRes = await admin
-      .from("integration_connections")
-      .upsert(payload, { onConflict: "user_id,provider" });
-    if (!adminRes.error) {
-      error = null;
-    }
-  }
-
-  if (error) {
-    console.error("[strava/callback] integration_connections save error:", error);
-    const detail = profileError
-      ? `${error.message} (profiles: ${profileError.message})`
-      : error.message;
+    return done("connected");
+  } catch (err) {
+    console.error("[strava/callback] integration_connections save error:", err);
+    const detail =
+      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return done("save_error", detail);
   }
-
-  return done("connected");
 }

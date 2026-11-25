@@ -1,7 +1,8 @@
 import * as React from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { sql } from "@/lib/db";
+import { getAuthenticatedUser } from "@/lib/session";
 import { DEFAULT_5150_PHASES } from "@/lib/constants";
 import {
   addDays,
@@ -84,57 +85,56 @@ async function DashboardContent() {
   let latestWellness: DailyWellness | null = null;
   let recentWellness: DailyWellness[] = [];
 
-  if (
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  ) {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
+  try {
+    const user = await getAuthenticatedUser();
     if (user) {
-      const [profileRes, phasesRes, activitiesRes, plannedRes, wellnessRes] =
+      const [profileRows, phasesRows, activitiesRows, plannedRows, wellnessRows] =
         await Promise.all([
-          supabase
-            .from("profiles")
-            .select("target_race_name, target_race_date")
-            .eq("id", user.id)
-            .maybeSingle(),
-          supabase
-            .from("training_phases")
-            .select("*")
-            .eq("user_id", user.id)
-            .order("phase_order", { ascending: true }),
-          supabase
-            .from("completed_activities")
-            .select("*")
-            .eq("user_id", user.id)
-            .gte("activity_date", historyFromISO)
-            .lte("activity_date", todayISO),
-          supabase
-            .from("planned_sessions")
-            .select("*")
-            .eq("user_id", user.id)
-            .gte("scheduled_date", historyFromISO)
-            .lte("scheduled_date", plannedEndISO)
-            .order("scheduled_date", { ascending: true })
-            .order("scheduled_time", { ascending: true, nullsFirst: false }),
-          supabase
-            .from("daily_wellness")
-            .select("*")
-            .eq("user_id", user.id)
-            .order("log_date", { ascending: false })
-            .limit(7),
+          sql<Pick<Profile, "target_race_name" | "target_race_date">[]>`
+            select target_race_name, target_race_date
+            from public.profiles
+            where id = ${user.id}
+            limit 1
+          `,
+          sql<TrainingPhase[]>`
+            select *
+            from public.training_phases
+            where user_id = ${user.id}
+            order by phase_order asc
+          `,
+          sql<CompletedActivity[]>`
+            select *
+            from public.completed_activities
+            where user_id = ${user.id}
+              and activity_date >= ${historyFromISO}
+              and activity_date <= ${todayISO}
+          `,
+          sql<PlannedSession[]>`
+            select *
+            from public.planned_sessions
+            where user_id = ${user.id}
+              and scheduled_date >= ${historyFromISO}
+              and scheduled_date <= ${plannedEndISO}
+            order by scheduled_date asc, scheduled_time asc nulls last
+          `,
+          sql<DailyWellness[]>`
+            select *
+            from public.daily_wellness
+            where user_id = ${user.id}
+            order by log_date desc
+            limit 7
+          `,
         ]);
 
-      profile = profileRes.data ?? null;
-      phases = (phasesRes.data as TrainingPhase[] | null) ?? [];
-      activities = (activitiesRes.data as CompletedActivity[] | null) ?? [];
-      planned = (plannedRes.data as PlannedSession[] | null) ?? [];
-      recentWellness = (wellnessRes.data as DailyWellness[] | null) ?? [];
+      profile = profileRows[0] ?? null;
+      phases = phasesRows;
+      activities = activitiesRows;
+      planned = plannedRows;
+      recentWellness = wellnessRows;
       latestWellness = recentWellness[0] ?? null;
     }
+  } catch (err) {
+    console.error("[dashboard] PostgreSQL query error:", err);
   }
 
   // Hero: cuenta regresiva y progreso

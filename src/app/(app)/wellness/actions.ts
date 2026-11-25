@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { sql } from "@/lib/db";
+import { getAuthenticatedUser } from "@/lib/session";
 import type { AnkleStatus, DailyWellness } from "@/types/database";
 
 export type ActionResult<T = undefined> =
@@ -37,29 +38,11 @@ function intInRange(
   return { ok: true, value: n };
 }
 
-async function getAuthenticatedContext() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-  if (error || !user) return null;
-
-  await supabase
-    .from("profiles")
-    .upsert({ id: user.id }, { onConflict: "id", ignoreDuplicates: true });
-
-  return { supabase, user };
-}
-
-/**
- * Guarda o actualiza el registro de bienestar del día (único por user_id + log_date).
- */
 export async function upsertDailyWellness(
   data: WellnessInput
 ): Promise<ActionResult<DailyWellness>> {
-  const ctx = await getAuthenticatedContext();
-  if (!ctx) {
+  const user = await getAuthenticatedUser();
+  if (!user) {
     return { ok: false, error: "Debes iniciar sesión para guardar tu check-in." };
   }
 
@@ -97,62 +80,93 @@ export async function upsertDailyWellness(
     weight = Math.round(n * 100) / 100;
   }
 
-  const { supabase, user } = ctx;
+  try {
+    const rows = await sql<DailyWellness[]>`
+      insert into public.daily_wellness (
+        user_id,
+        log_date,
+        sleep_hours,
+        sleep_quality,
+        fatigue,
+        soreness,
+        ankle_status,
+        resting_hr,
+        weight_kg,
+        notes
+      )
+      values (
+        ${user.id},
+        ${data.log_date},
+        ${sleepHours},
+        ${quality.value},
+        ${fatigue.value},
+        ${soreness.value},
+        ${data.ankle_status},
+        ${restingHr.value},
+        ${weight},
+        ${data.notes?.trim() || null}
+      )
+      on conflict (user_id, log_date) do update set
+        sleep_hours = excluded.sleep_hours,
+        sleep_quality = excluded.sleep_quality,
+        fatigue = excluded.fatigue,
+        soreness = excluded.soreness,
+        ankle_status = excluded.ankle_status,
+        resting_hr = excluded.resting_hr,
+        weight_kg = excluded.weight_kg,
+        notes = excluded.notes
+      returning *
+    `;
 
-  const { data: saved, error } = await supabase
-    .from("daily_wellness")
-    .upsert(
-      {
-        user_id: user.id,
-        log_date: data.log_date,
-        sleep_hours: sleepHours,
-        sleep_quality: quality.value,
-        fatigue: fatigue.value,
-        soreness: soreness.value,
-        ankle_status: data.ankle_status,
-        resting_hr: restingHr.value,
-        weight_kg: weight,
-        notes: data.notes?.trim() || null,
-      },
-      { onConflict: "user_id,log_date" }
-    )
-    .select("*")
-    .single();
+    const saved = rows[0];
+    if (!saved) {
+      return {
+        ok: false,
+        error: "No fue posible guardar el check-in de bienestar.",
+      };
+    }
 
-  if (error || !saved) {
-    return { ok: false, error: "No fue posible guardar el check-in de bienestar." };
+    revalidatePath("/wellness");
+    revalidatePath("/");
+
+    return { ok: true, data: saved };
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
+    return {
+      ok: false,
+      error: `No fue posible guardar el check-in de bienestar: ${msg}`,
+    };
   }
-
-  revalidatePath("/wellness");
-  revalidatePath("/");
-
-  return { ok: true, data: saved as DailyWellness };
 }
 
 export async function deleteWellnessLog(
   id: string
 ): Promise<ActionResult<{ id: string }>> {
-  const ctx = await getAuthenticatedContext();
-  if (!ctx) {
+  const user = await getAuthenticatedUser();
+  if (!user) {
     return { ok: false, error: "Debes iniciar sesión para eliminar registros." };
   }
   if (!id) {
     return { ok: false, error: "Identificador de registro inválido." };
   }
 
-  const { supabase, user } = ctx;
-  const { error } = await supabase
-    .from("daily_wellness")
-    .delete()
-    .eq("id", id)
-    .eq("user_id", user.id);
+  try {
+    await sql`
+      delete from public.daily_wellness
+      where id = ${id} and user_id = ${user.id}
+    `;
 
-  if (error) {
-    return { ok: false, error: "No fue posible eliminar el registro." };
+    revalidatePath("/wellness");
+    revalidatePath("/");
+
+    return { ok: true, data: { id } };
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
+    return {
+      ok: false,
+      error: `No fue posible eliminar el registro: ${msg}`,
+    };
   }
-
-  revalidatePath("/wellness");
-  revalidatePath("/");
-
-  return { ok: true, data: { id } };
 }

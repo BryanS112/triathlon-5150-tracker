@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { sql } from "@/lib/db";
+import { getAuthenticatedUser } from "@/lib/session";
 import type {
   BikeType,
   CompletedActivity,
@@ -86,31 +87,11 @@ function toOptionalDistanceKm(val: number | null | undefined): number | null {
   return Math.round(n * 100) / 100;
 }
 
-async function getAuthenticatedContext() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-
-  if (error || !user) return null;
-
-  await supabase
-    .from("profiles")
-    .upsert({ id: user.id }, { onConflict: "id", ignoreDuplicates: true });
-
-  return { supabase, user };
-}
-
-/**
- * Registra una actividad de resistencia (run, bike, swim o brick con bloques encadenados).
- * NUNCA envía session_load (columna GENERATED ALWAYS en PostgreSQL).
- */
 export async function logEnduranceActivity(
   payload: LogEndurancePayload
 ): Promise<ActionResult<EnduranceActivityWithSegments>> {
-  const ctx = await getAuthenticatedContext();
-  if (!ctx) {
+  const user = await getAuthenticatedUser();
+  if (!user) {
     return { ok: false, error: "Debes iniciar sesión para registrar actividades." };
   }
 
@@ -174,136 +155,167 @@ export async function logEnduranceActivity(
       ? computeSpeedKmh(durationMin, distanceKm)
       : null;
 
-  const { supabase, user } = ctx;
+  try {
+    const parentRows = await sql<CompletedActivity[]>`
+      insert into public.completed_activities (
+        user_id,
+        planned_session_id,
+        activity_date,
+        discipline,
+        source,
+        title,
+        duration_min,
+        distance_km,
+        elevation_gain_m,
+        avg_pace_sec_km,
+        avg_speed_kmh,
+        avg_cadence,
+        avg_hr,
+        max_hr,
+        bike_type,
+        swim_environment,
+        rpe,
+        notes
+      )
+      values (
+        ${user.id},
+        ${payload.planned_session_id || null},
+        ${payload.activity_date},
+        ${payload.discipline},
+        'manual',
+        ${title},
+        ${durationMin},
+        ${distanceKm},
+        ${elevationGainM},
+        ${avgPaceSecKm},
+        ${avgSpeedKmh},
+        ${avgCadence},
+        ${avgHr},
+        ${maxHr},
+        ${bikeType},
+        ${swimEnvironment},
+        ${rpe},
+        ${payload.notes?.trim() || null}
+      )
+      returning *
+    `;
 
-  // 1. Insertar actividad principal (sin session_load)
-  const { data: createdParent, error: parentError } = await supabase
-    .from("completed_activities")
-    .insert({
-      user_id: user.id,
-      planned_session_id: payload.planned_session_id || null,
-      activity_date: payload.activity_date,
-      discipline: payload.discipline,
-      source: "manual",
-      title,
-      duration_min: durationMin,
-      distance_km: distanceKm,
-      elevation_gain_m: elevationGainM,
-      avg_pace_sec_km: avgPaceSecKm,
-      avg_speed_kmh: avgSpeedKmh,
-      avg_cadence: avgCadence,
-      avg_hr: avgHr,
-      max_hr: maxHr,
-      bike_type: bikeType,
-      swim_environment: swimEnvironment,
-      rpe,
-      notes: payload.notes?.trim() || null,
-    })
-    .select("*")
-    .single();
+    const createdParent = parentRows[0];
+    if (!createdParent) {
+      return {
+        ok: false,
+        error: "No fue posible guardar la actividad de resistencia.",
+      };
+    }
 
-  if (parentError || !createdParent) {
-    return {
-      ok: false,
-      error: "No fue posible guardar la actividad de resistencia.",
-    };
-  }
+    const createdSegments: CompletedActivity[] = [];
+    if (
+      payload.discipline === "brick" &&
+      payload.brick_segments &&
+      payload.brick_segments.length > 0
+    ) {
+      const validSegments = payload.brick_segments.filter(
+        (seg) =>
+          (seg.discipline === "run" ||
+            seg.discipline === "bike" ||
+            seg.discipline === "swim") &&
+          Math.round(Number(seg.duration_min)) > 0
+      );
 
-  // 2. Si es un Brick con segmentos encadenados, guardar cada bloque con parent_brick_id
-  let createdSegments: CompletedActivity[] = [];
-  if (
-    payload.discipline === "brick" &&
-    payload.brick_segments &&
-    payload.brick_segments.length > 0
-  ) {
-    const validSegments = payload.brick_segments.filter(
-      (seg) =>
-        (seg.discipline === "run" ||
-          seg.discipline === "bike" ||
-          seg.discipline === "swim") &&
-        Math.round(Number(seg.duration_min)) > 0
-    );
-
-    if (validSegments.length > 0) {
-      const segmentRows = validSegments.map((seg, idx) => {
+      for (let idx = 0; idx < validSegments.length; idx++) {
+        const seg = validSegments[idx];
         const segDur = Math.round(Number(seg.duration_min));
         const segDist = toOptionalDistanceKm(seg.distance_km);
-        return {
-          user_id: user.id,
-          parent_brick_id: createdParent.id,
-          activity_date: payload.activity_date,
-          discipline: seg.discipline,
-          source: "manual",
-          title: seg.title.trim() || `Bloque ${idx + 1}`,
-          duration_min: segDur,
-          distance_km: segDist,
-          avg_pace_sec_km:
-            seg.discipline === "run" || seg.discipline === "swim"
-              ? computePaceSecPerKm(segDur, segDist)
-              : null,
-          avg_speed_kmh:
-            seg.discipline === "bike"
-              ? computeSpeedKmh(segDur, segDist)
-              : null,
-          bike_type:
-            seg.discipline === "bike" &&
-            seg.bike_type &&
-            VALID_BIKE_TYPES.includes(seg.bike_type)
-              ? seg.bike_type
-              : null,
-          swim_environment:
-            seg.discipline === "swim" &&
-            seg.swim_environment &&
-            VALID_SWIM_ENVS.includes(seg.swim_environment)
-              ? seg.swim_environment
-              : null,
-          rpe,
-        };
-      });
+        const segPace =
+          seg.discipline === "run" || seg.discipline === "swim"
+            ? computePaceSecPerKm(segDur, segDist)
+            : null;
+        const segSpeed =
+          seg.discipline === "bike" ? computeSpeedKmh(segDur, segDist) : null;
+        const segBike =
+          seg.discipline === "bike" &&
+          seg.bike_type &&
+          VALID_BIKE_TYPES.includes(seg.bike_type)
+            ? seg.bike_type
+            : null;
+        const segSwim =
+          seg.discipline === "swim" &&
+          seg.swim_environment &&
+          VALID_SWIM_ENVS.includes(seg.swim_environment)
+            ? seg.swim_environment
+            : null;
 
-      const { data: insertedSegments } = await supabase
-        .from("completed_activities")
-        .insert(segmentRows)
-        .select("*")
-        .order("created_at", { ascending: true });
-
-      createdSegments = (insertedSegments as CompletedActivity[] | null) ?? [];
+        const segRows = await sql<CompletedActivity[]>`
+          insert into public.completed_activities (
+            user_id,
+            parent_brick_id,
+            activity_date,
+            discipline,
+            source,
+            title,
+            duration_min,
+            distance_km,
+            avg_pace_sec_km,
+            avg_speed_kmh,
+            bike_type,
+            swim_environment,
+            rpe
+          )
+          values (
+            ${user.id},
+            ${createdParent.id},
+            ${payload.activity_date},
+            ${seg.discipline},
+            'manual',
+            ${seg.title.trim() || `Bloque ${idx + 1}`},
+            ${segDur},
+            ${segDist},
+            ${segPace},
+            ${segSpeed},
+            ${segBike},
+            ${segSwim},
+            ${rpe}
+          )
+          returning *
+        `;
+        if (segRows[0]) createdSegments.push(segRows[0]);
+      }
     }
+
+    if (payload.planned_session_id) {
+      await sql`
+        update public.planned_sessions
+        set status = 'completed', updated_at = now()
+        where id = ${payload.planned_session_id} and user_id = ${user.id}
+      `;
+    }
+
+    revalidatePath("/endurance");
+    revalidatePath("/calendar");
+    revalidatePath("/");
+
+    return {
+      ok: true,
+      data: {
+        ...createdParent,
+        segments: createdSegments,
+      },
+    };
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
+    return {
+      ok: false,
+      error: `No fue posible guardar la actividad de resistencia: ${msg}`,
+    };
   }
-
-  // 3. Si está vinculada a una sesión planificada, marcarla como completada
-  if (payload.planned_session_id) {
-    await supabase
-      .from("planned_sessions")
-      .update({
-        status: "completed",
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", payload.planned_session_id)
-      .eq("user_id", user.id);
-  }
-
-  revalidatePath("/endurance");
-  revalidatePath("/calendar");
-  revalidatePath("/");
-
-  return {
-    ok: true,
-    data: {
-      ...(createdParent as CompletedActivity),
-      segments: createdSegments,
-    },
-  };
 }
 
-/**
- * Elimina una actividad de resistencia (y sus segmentos hijos si es un Brick).
- */
 export async function deleteEnduranceActivity(
   id: string
 ): Promise<ActionResult<{ id: string }>> {
-  const ctx = await getAuthenticatedContext();
-  if (!ctx) {
+  const user = await getAuthenticatedUser();
+  if (!user) {
     return { ok: false, error: "Debes iniciar sesión para eliminar actividades." };
   }
 
@@ -311,33 +323,30 @@ export async function deleteEnduranceActivity(
     return { ok: false, error: "Identificador de actividad inválido." };
   }
 
-  const { supabase, user } = ctx;
+  try {
+    await sql`
+      delete from public.completed_activities
+      where parent_brick_id = ${id} and user_id = ${user.id}
+    `;
 
-  // Eliminar primero posibles segmentos hijos de un Brick
-  await supabase
-    .from("completed_activities")
-    .delete()
-    .eq("parent_brick_id", id)
-    .eq("user_id", user.id);
+    await sql`
+      delete from public.completed_activities
+      where id = ${id} and user_id = ${user.id}
+    `;
 
-  const { error } = await supabase
-    .from("completed_activities")
-    .delete()
-    .eq("id", id)
-    .eq("user_id", user.id);
+    revalidatePath("/endurance");
+    revalidatePath("/calendar");
+    revalidatePath("/");
 
-  if (error) {
+    return { ok: true, data: { id } };
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: "No fue posible eliminar la actividad de resistencia.",
+      error: `No fue posible eliminar la actividad de resistencia: ${msg}`,
     };
   }
-
-  revalidatePath("/endurance");
-  revalidatePath("/calendar");
-  revalidatePath("/");
-
-  return { ok: true, data: { id } };
 }
 
 export interface ImportedActivityPayload {
@@ -357,15 +366,11 @@ export interface ImportedActivityPayload {
   notes: string | null;
 }
 
-/**
- * Guarda una actividad importada desde .gpx/.fit. Deduplica por
- * (user_id, source, external_id). NUNCA envía session_load.
- */
 export async function saveImportedActivity(
   payload: ImportedActivityPayload
 ): Promise<ActionResult<{ id: string }>> {
-  const ctx = await getAuthenticatedContext();
-  if (!ctx) {
+  const user = await getAuthenticatedUser();
+  if (!user) {
     return { ok: false, error: "Debes iniciar sesión para importar actividades." };
   }
 
@@ -405,47 +410,75 @@ export async function saveImportedActivity(
       ? payload.bike_type
       : null;
 
-  const { supabase, user } = ctx;
-  const { data, error } = await supabase
-    .from("completed_activities")
-    .upsert(
-      {
-        user_id: user.id,
-        activity_date: payload.activity_date,
-        discipline: payload.discipline,
-        source: payload.source,
-        external_id: payload.external_id.trim(),
+  const avgPace =
+    payload.discipline === "bike"
+      ? null
+      : computePaceSecPerKm(durationMin, distanceKm);
+  const avgSpeed =
+    payload.discipline === "bike"
+      ? computeSpeedKmh(durationMin, distanceKm)
+      : null;
+
+  try {
+    const rows = await sql<{ id: string }[]>`
+      insert into public.completed_activities (
+        user_id,
+        activity_date,
+        discipline,
+        source,
+        external_id,
         title,
-        duration_min: durationMin,
-        distance_km: distanceKm,
-        elevation_gain_m: toOptionalPositiveInt(payload.elevation_gain_m),
-        avg_pace_sec_km:
-          payload.discipline === "bike"
-            ? null
-            : computePaceSecPerKm(durationMin, distanceKm),
-        avg_speed_kmh:
-          payload.discipline === "bike"
-            ? computeSpeedKmh(durationMin, distanceKm)
-            : null,
-        avg_cadence: toOptionalPositiveInt(payload.avg_cadence),
-        avg_hr: toOptionalPositiveInt(payload.avg_hr),
-        max_hr: toOptionalPositiveInt(payload.max_hr),
-        bike_type: bikeType,
+        duration_min,
+        distance_km,
+        elevation_gain_m,
+        avg_pace_sec_km,
+        avg_speed_kmh,
+        avg_cadence,
+        avg_hr,
+        max_hr,
+        bike_type,
         rpe,
-        notes: payload.notes?.trim() || null,
-      },
-      { onConflict: "user_id,source,external_id", ignoreDuplicates: true }
-    )
-    .select("id");
+        notes
+      )
+      values (
+        ${user.id},
+        ${payload.activity_date},
+        ${payload.discipline},
+        ${payload.source},
+        ${payload.external_id.trim()},
+        ${title},
+        ${durationMin},
+        ${distanceKm},
+        ${toOptionalPositiveInt(payload.elevation_gain_m)},
+        ${avgPace},
+        ${avgSpeed},
+        ${toOptionalPositiveInt(payload.avg_cadence)},
+        ${toOptionalPositiveInt(payload.avg_hr)},
+        ${toOptionalPositiveInt(payload.max_hr)},
+        ${bikeType},
+        ${rpe},
+        ${payload.notes?.trim() || null}
+      )
+      on conflict (user_id, source, external_id) do nothing
+      returning id
+    `;
 
-  if (error) {
-    return { ok: false, error: "No se pudo guardar la actividad importada." };
-  }
-  if (!data || data.length === 0) {
-    return { ok: false, error: "Esta actividad ya fue importada anteriormente." };
-  }
+    if (rows.length === 0) {
+      return {
+        ok: false,
+        error: "Esta actividad ya fue importada anteriormente.",
+      };
+    }
 
-  revalidatePath("/endurance");
-  revalidatePath("/");
-  return { ok: true, data: { id: data[0].id as string } };
+    revalidatePath("/endurance");
+    revalidatePath("/");
+    return { ok: true, data: { id: rows[0].id } };
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
+    return {
+      ok: false,
+      error: `No se pudo guardar la actividad importada: ${msg}`,
+    };
+  }
 }

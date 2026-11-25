@@ -1,7 +1,8 @@
 import * as React from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { sql } from "@/lib/db";
+import { getAuthenticatedUser } from "@/lib/session";
 import { addDays, toISODate } from "@/lib/date-utils";
 import { EnduranceView } from "@/components/endurance/EnduranceView";
 import { isStravaConfigured } from "@/lib/strava";
@@ -45,48 +46,40 @@ async function EnduranceContent() {
   let stravaConnected = false;
   const stravaConfigured = isStravaConfigured();
 
-  if (
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  ) {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
+  try {
+    const user = await getAuthenticatedUser();
     if (user) {
-      const [parentsRes, plannedRes, stravaRes] = await Promise.all([
-        supabase
-          .from("completed_activities")
-          .select("*")
-          .eq("user_id", user.id)
-          .in("discipline", ["run", "bike", "swim", "brick"])
-          .is("parent_brick_id", null)
-          .order("activity_date", { ascending: false })
-          .order("created_at", { ascending: false })
-          .limit(20),
-        supabase
-          .from("planned_sessions")
-          .select("*")
-          .eq("user_id", user.id)
-          .in("discipline", ["run", "bike", "swim", "brick"])
-          .neq("status", "completed")
-          .gte("scheduled_date", weekStartISO)
-          .lte("scheduled_date", weekEndISO)
-          .order("scheduled_date", { ascending: true }),
-        // Solo existencia: nunca se leen los tokens
-        supabase
-          .from("integration_connections")
-          .select("id")
-          .eq("user_id", user.id)
-          .eq("provider", "strava")
-          .maybeSingle(),
+      const [parents, plannedRows, stravaRows] = await Promise.all([
+        sql<CompletedActivity[]>`
+          select *
+          from public.completed_activities
+          where user_id = ${user.id}
+            and discipline in ('run', 'bike', 'swim', 'brick')
+            and parent_brick_id is null
+          order by activity_date desc, created_at desc
+          limit 20
+        `,
+        sql<PlannedSession[]>`
+          select *
+          from public.planned_sessions
+          where user_id = ${user.id}
+            and discipline in ('run', 'bike', 'swim', 'brick')
+            and status != 'completed'
+            and scheduled_date >= ${weekStartISO}
+            and scheduled_date <= ${weekEndISO}
+          order by scheduled_date asc
+        `,
+        sql<{ id: string }[]>`
+          select id
+          from public.integration_connections
+          where user_id = ${user.id}
+            and provider = 'strava'
+          limit 1
+        `,
       ]);
-      stravaConnected = Boolean(stravaRes.data);
 
-      const parents = (parentsRes.data as CompletedActivity[] | null) ?? [];
-      weeklyPlannedSessions =
-        (plannedRes.data as PlannedSession[] | null) ?? [];
+      stravaConnected = stravaRows.length > 0;
+      weeklyPlannedSessions = plannedRows;
 
       const brickIds = parents
         .filter((a) => a.discipline === "brick")
@@ -94,14 +87,15 @@ async function EnduranceContent() {
 
       const segmentsByParent = new Map<string, CompletedActivity[]>();
       if (brickIds.length > 0) {
-        const { data: segmentsData } = await supabase
-          .from("completed_activities")
-          .select("*")
-          .eq("user_id", user.id)
-          .in("parent_brick_id", brickIds)
-          .order("created_at", { ascending: true });
+        const segmentsData = await sql<CompletedActivity[]>`
+          select *
+          from public.completed_activities
+          where user_id = ${user.id}
+            and parent_brick_id in ${sql(brickIds)}
+          order by created_at asc
+        `;
 
-        for (const seg of (segmentsData as CompletedActivity[] | null) ?? []) {
+        for (const seg of segmentsData) {
           if (!seg.parent_brick_id) continue;
           const list = segmentsByParent.get(seg.parent_brick_id) ?? [];
           list.push(seg);
@@ -114,6 +108,8 @@ async function EnduranceContent() {
         segments: segmentsByParent.get(act.id) ?? [],
       }));
     }
+  } catch (err) {
+    console.error("[endurance] PostgreSQL query error:", err);
   }
 
   return (

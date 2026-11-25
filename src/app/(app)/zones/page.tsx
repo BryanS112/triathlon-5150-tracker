@@ -1,7 +1,8 @@
 import * as React from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { sql } from "@/lib/db";
+import { getAuthenticatedUser } from "@/lib/session";
 import { ZonesView } from "@/components/zones/ZonesView";
 import type { Profile, TrainingZone } from "@/types/database";
 
@@ -32,33 +33,39 @@ async function ZonesContent() {
   let zones: TrainingZone[] = [];
   let weights: Array<{ log_date: string; weight_kg: number }> = [];
 
-  if (
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  ) {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
+  try {
+    const user = await getAuthenticatedUser();
     if (user) {
-      const [profileRes, zonesRes, weightsRes] = await Promise.all([
-        supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
-        supabase.from("training_zones").select("*").eq("user_id", user.id),
-        supabase
-          .from("daily_wellness")
-          .select("log_date, weight_kg")
-          .eq("user_id", user.id)
-          .not("weight_kg", "is", null)
-          .order("log_date", { ascending: false })
-          .limit(6),
+      const [profileRows, zonesRows, weightsRows] = await Promise.all([
+        sql<Profile[]>`
+          select *
+          from public.profiles
+          where id = ${user.id}
+          limit 1
+        `,
+        sql<TrainingZone[]>`
+          select *
+          from public.training_zones
+          where user_id = ${user.id}
+        `,
+        sql<{ log_date: string; weight_kg: number | null }[]>`
+          select log_date, weight_kg
+          from public.daily_wellness
+          where user_id = ${user.id}
+            and weight_kg is not null
+          order by log_date desc
+          limit 6
+        `,
       ]);
-      profile = (profileRes.data as Profile | null) ?? null;
-      zones = (zonesRes.data as TrainingZone[] | null) ?? [];
-      weights = ((weightsRes.data as Array<{ log_date: string; weight_kg: number | null }> | null) ?? [])
+
+      profile = profileRows[0] ?? null;
+      zones = zonesRows;
+      weights = weightsRows
         .filter((w) => w.weight_kg !== null)
         .map((w) => ({ log_date: w.log_date, weight_kg: Number(w.weight_kg) }));
     }
+  } catch (err) {
+    console.error("[zones] PostgreSQL query error:", err);
   }
 
   return <ZonesView profile={profile} zones={zones} recentWeights={weights} />;

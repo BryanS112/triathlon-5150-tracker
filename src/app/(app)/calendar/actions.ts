@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
+import { sql } from "@/lib/db";
+import { getAuthenticatedUser } from "@/lib/session";
 import {
   DEFAULT_5150_PHASES,
   DISCIPLINE_LIST,
@@ -121,185 +121,96 @@ function validateSessionInput(
   };
 }
 
-/**
- * Garantiza que exista la fila mínima del usuario en public.profiles
- * para no violar claves foráneas hacia profiles(id).
- */
-async function ensureMinimumProfile(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  userId: string
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  const { error } = await supabase.from("profiles").upsert(
-    {
-      id: userId,
-    },
-    { onConflict: "id", ignoreDuplicates: true }
-  );
-
-  if (!error) return { ok: true };
-
-  const admin = createAdminClient();
-  if (admin) {
-    const { error: adminErr } = await admin.from("profiles").upsert(
-      {
-        id: userId,
-      },
-      { onConflict: "id", ignoreDuplicates: true }
-    );
-    if (!adminErr) return { ok: true };
-  }
-
-  // Verificamos si el perfil ya existe a pesar del error (p. ej. políticas RLS solo de lectura/update)
-  const { data: existing } = await supabase
-    .from("profiles")
-    .select("id")
-    .eq("id", userId)
-    .maybeSingle();
-
-  if (existing) return { ok: true };
-
-  return {
-    ok: false,
-    error: error.message,
-  };
-}
-
-/**
- * Obtiene el usuario autenticado y garantiza que exista su fila en public.profiles
- * (necesario por las claves foráneas hacia profiles(id)).
- */
-async function getAuthenticatedContext() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return null;
-  }
-
-  const profileCheck = await ensureMinimumProfile(supabase, user.id);
-
-  return {
-    supabase,
-    user,
-    profileError: profileCheck.ok ? null : profileCheck.error,
-  };
-}
-
-/**
- * Busca la etapa de entrenamiento que contiene la fecha indicada.
- */
 async function resolvePhaseIdForDate(
-  supabase: Awaited<ReturnType<typeof createClient>>,
   userId: string,
   scheduledDate: string
 ): Promise<string | null> {
-  const { data } = await supabase
-    .from("training_phases")
-    .select("id")
-    .eq("user_id", userId)
-    .lte("start_date", scheduledDate)
-    .gte("end_date", scheduledDate)
-    .order("phase_order", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-
-  return data?.id ?? null;
+  const rows = await sql<{ id: string }[]>`
+    select id
+    from public.training_phases
+    where user_id = ${userId}
+      and start_date <= ${scheduledDate}
+      and end_date >= ${scheduledDate}
+    order by phase_order asc
+    limit 1
+  `;
+  return rows[0]?.id ?? null;
 }
 
-/**
- * Si el usuario no tiene registros en training_phases, inserta las 6 etapas hacia el 5150 Cartagena.
- */
 export async function seedDefaultPhases(): Promise<
   ActionResult<TrainingPhase[]>
 > {
-  const ctx = await getAuthenticatedContext();
-  if (!ctx) {
+  const user = await getAuthenticatedUser();
+  if (!user) {
     return { ok: false, error: "Debes iniciar sesión para realizar esta acción." };
   }
-  if (ctx.profileError) {
-    return { ok: false, error: ctx.profileError };
-  }
 
-  const { supabase, user } = ctx;
+  try {
+    const existing = await sql<TrainingPhase[]>`
+      select *
+      from public.training_phases
+      where user_id = ${user.id}
+      order by phase_order asc
+    `;
 
-  const { data: existing, error: fetchError } = await supabase
-    .from("training_phases")
-    .select("*")
-    .eq("user_id", user.id)
-    .order("phase_order", { ascending: true });
+    if (existing.length > 0) {
+      return { ok: true, data: existing };
+    }
 
-  if (fetchError) {
+    const insertedPhases: TrainingPhase[] = [];
+    for (const phase of DEFAULT_5150_PHASES) {
+      const rows = await sql<TrainingPhase[]>`
+        insert into public.training_phases (
+          user_id,
+          name,
+          start_date,
+          end_date,
+          objective,
+          phase_order
+        )
+        values (
+          ${user.id},
+          ${phase.name},
+          ${phase.start_date},
+          ${phase.end_date},
+          ${phase.objective},
+          ${phase.phase_order}
+        )
+        returning *
+      `;
+      if (rows[0]) {
+        insertedPhases.push(rows[0]);
+        await sql`
+          update public.planned_sessions
+          set phase_id = ${rows[0].id}
+          where user_id = ${user.id}
+            and phase_id is null
+            and scheduled_date >= ${phase.start_date}
+            and scheduled_date <= ${phase.end_date}
+        `;
+      }
+    }
+
+    revalidatePath("/calendar");
+    revalidatePath("/");
+
+    return { ok: true, data: insertedPhases };
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No fue posible consultar las etapas de entrenamiento: ${fetchError.message}`,
+      error: `No fue posible cargar las etapas del 5150: ${msg}`,
     };
   }
-
-  if (existing && existing.length > 0) {
-    return { ok: true, data: existing as TrainingPhase[] };
-  }
-
-  const rowsToInsert = DEFAULT_5150_PHASES.map((phase) => ({
-    user_id: user.id,
-    name: phase.name,
-    start_date: phase.start_date,
-    end_date: phase.end_date,
-    objective: phase.objective,
-    phase_order: phase.phase_order,
-  }));
-
-  const { data: inserted, error: insertError } = await supabase
-    .from("training_phases")
-    .insert(rowsToInsert)
-    .select("*")
-    .order("phase_order", { ascending: true });
-
-  if (insertError || !inserted) {
-    return {
-      ok: false,
-      error: `No fue posible cargar las etapas del 5150: ${
-        insertError?.message ?? "Sin respuesta de la base de datos."
-      }`,
-    };
-  }
-
-  // Re-vincular sesiones existentes sin etapa si caen dentro de alguna etapa recién creada
-  const insertedPhases = insertedPhasesCast(inserted);
-  for (const phase of insertedPhases) {
-    await supabase
-      .from("planned_sessions")
-      .update({ phase_id: phase.id })
-      .eq("user_id", user.id)
-      .is("phase_id", null)
-      .gte("scheduled_date", phase.start_date)
-      .lte("scheduled_date", phase.end_date);
-  }
-
-  revalidatePath("/calendar");
-  revalidatePath("/");
-
-  return { ok: true, data: insertedPhases };
 }
 
-function insertedPhasesCast(rows: unknown[]): TrainingPhase[] {
-  return rows as TrainingPhase[];
-}
-
-/**
- * Crea una sesión planificada y asigna automáticamente phase_id si la fecha cae dentro de una etapa.
- */
 export async function createPlannedSession(
   data: PlannedSessionInput
 ): Promise<ActionResult<PlannedSession>> {
-  const ctx = await getAuthenticatedContext();
-  if (!ctx) {
+  const user = await getAuthenticatedUser();
+  if (!user) {
     return { ok: false, error: "Debes iniciar sesión para crear una sesión." };
-  }
-  if (ctx.profileError) {
-    return { ok: false, error: ctx.profileError };
   }
 
   const validation = validateSessionInput(data);
@@ -307,67 +218,79 @@ export async function createPlannedSession(
     return { ok: false, error: validation.error };
   }
 
-  const { supabase, user } = ctx;
   const { normalized } = validation;
 
-  // Garantiza el registro mínimo en profiles antes de insertar en planned_sessions
-  const profileCheck = await ensureMinimumProfile(supabase, user.id);
-  if (!profileCheck.ok) {
-    return { ok: false, error: profileCheck.error };
-  }
+  try {
+    await sql`
+      insert into public.profiles (id)
+      values (${user.id})
+      on conflict (id) do nothing
+    `;
 
-  const phaseId = await resolvePhaseIdForDate(
-    supabase,
-    user.id,
-    normalized.scheduled_date
-  );
+    const phaseId = await resolvePhaseIdForDate(
+      user.id,
+      normalized.scheduled_date
+    );
 
-  const { data: created, error } = await supabase
-    .from("planned_sessions")
-    .insert({
-      user_id: user.id,
-      phase_id: phaseId,
-      scheduled_date: normalized.scheduled_date,
-      scheduled_time: normalized.scheduled_time,
-      discipline: normalized.discipline,
-      title: normalized.title,
-      target_duration_min: normalized.target_duration_min,
-      target_distance_km: normalized.target_distance_km,
-      target_rpe: normalized.target_rpe,
-      status: normalized.status,
-      notes: normalized.notes,
-    })
-    .select("*")
-    .single();
+    const rows = await sql<PlannedSession[]>`
+      insert into public.planned_sessions (
+        user_id,
+        phase_id,
+        scheduled_date,
+        scheduled_time,
+        discipline,
+        title,
+        target_duration_min,
+        target_distance_km,
+        target_rpe,
+        status,
+        notes
+      )
+      values (
+        ${user.id},
+        ${phaseId},
+        ${normalized.scheduled_date},
+        ${normalized.scheduled_time},
+        ${normalized.discipline},
+        ${normalized.title},
+        ${normalized.target_duration_min},
+        ${normalized.target_distance_km},
+        ${normalized.target_rpe},
+        ${normalized.status},
+        ${normalized.notes}
+      )
+      returning *
+    `;
 
-  if (error || !created) {
+    const created = rows[0];
+    if (!created) {
+      return {
+        ok: false,
+        error: "No fue posible guardar la sesión planificada.",
+      };
+    }
+
+    revalidatePath("/calendar");
+    revalidatePath("/");
+
+    return { ok: true, data: created };
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No fue posible guardar la sesión planificada: ${
-        error?.message ?? "Sin respuesta de la base de datos."
-      }`,
+      error: `No fue posible guardar la sesión planificada: ${msg}`,
     };
   }
-
-  revalidatePath("/calendar");
-  revalidatePath("/");
-
-  return { ok: true, data: created as PlannedSession };
 }
 
-/**
- * Actualiza una sesión planificada (incluyendo reprogramación de fecha/hora y recálculo de etapa).
- */
 export async function updatePlannedSession(
   id: string,
   data: PlannedSessionInput
 ): Promise<ActionResult<PlannedSession>> {
-  const ctx = await getAuthenticatedContext();
-  if (!ctx) {
+  const user = await getAuthenticatedUser();
+  if (!user) {
     return { ok: false, error: "Debes iniciar sesión para editar esta sesión." };
-  }
-  if (ctx.profileError) {
-    return { ok: false, error: ctx.profileError };
   }
 
   if (!id) {
@@ -379,59 +302,60 @@ export async function updatePlannedSession(
     return { ok: false, error: validation.error };
   }
 
-  const { supabase, user } = ctx;
   const { normalized } = validation;
 
-  const phaseId = await resolvePhaseIdForDate(
-    supabase,
-    user.id,
-    normalized.scheduled_date
-  );
+  try {
+    const phaseId = await resolvePhaseIdForDate(
+      user.id,
+      normalized.scheduled_date
+    );
 
-  const { data: updated, error } = await supabase
-    .from("planned_sessions")
-    .update({
-      phase_id: phaseId,
-      scheduled_date: normalized.scheduled_date,
-      scheduled_time: normalized.scheduled_time,
-      discipline: normalized.discipline,
-      title: normalized.title,
-      target_duration_min: normalized.target_duration_min,
-      target_distance_km: normalized.target_distance_km,
-      target_rpe: normalized.target_rpe,
-      status: normalized.status,
-      notes: normalized.notes,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", id)
-    .eq("user_id", user.id)
-    .select("*")
-    .single();
+    const rows = await sql<PlannedSession[]>`
+      update public.planned_sessions
+      set
+        phase_id = ${phaseId},
+        scheduled_date = ${normalized.scheduled_date},
+        scheduled_time = ${normalized.scheduled_time},
+        discipline = ${normalized.discipline},
+        title = ${normalized.title},
+        target_duration_min = ${normalized.target_duration_min},
+        target_distance_km = ${normalized.target_distance_km},
+        target_rpe = ${normalized.target_rpe},
+        status = ${normalized.status},
+        notes = ${normalized.notes},
+        updated_at = now()
+      where id = ${id} and user_id = ${user.id}
+      returning *
+    `;
 
-  if (error || !updated) {
+    const updated = rows[0];
+    if (!updated) {
+      return {
+        ok: false,
+        error: "No se encontró la sesión planificada para actualizar.",
+      };
+    }
+
+    revalidatePath("/calendar");
+    revalidatePath("/");
+
+    return { ok: true, data: updated };
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No fue posible actualizar la sesión planificada: ${
-        error?.message ?? "Sin respuesta de la base de datos."
-      }`,
+      error: `No fue posible actualizar la sesión planificada: ${msg}`,
     };
   }
-
-  revalidatePath("/calendar");
-  revalidatePath("/");
-
-  return { ok: true, data: updated as PlannedSession };
 }
 
-/**
- * Cambio rápido de estado de una sesión con un clic.
- */
 export async function updateSessionStatus(
   id: string,
   status: SessionStatus
 ): Promise<ActionResult<PlannedSession>> {
-  const ctx = await getAuthenticatedContext();
-  if (!ctx) {
+  const user = await getAuthenticatedUser();
+  if (!user) {
     return {
       ok: false,
       error: "Debes iniciar sesión para actualizar el estado.",
@@ -442,42 +366,43 @@ export async function updateSessionStatus(
     return { ok: false, error: "Datos de estado inválidos." };
   }
 
-  const { supabase, user } = ctx;
+  try {
+    const rows = await sql<PlannedSession[]>`
+      update public.planned_sessions
+      set
+        status = ${status},
+        updated_at = now()
+      where id = ${id} and user_id = ${user.id}
+      returning *
+    `;
 
-  const { data: updated, error } = await supabase
-    .from("planned_sessions")
-    .update({
-      status,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", id)
-    .eq("user_id", user.id)
-    .select("*")
-    .single();
+    const updated = rows[0];
+    if (!updated) {
+      return {
+        ok: false,
+        error: "No se encontró la sesión para actualizar el estado.",
+      };
+    }
 
-  if (error || !updated) {
+    revalidatePath("/calendar");
+    revalidatePath("/");
+
+    return { ok: true, data: updated };
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No fue posible actualizar el estado de la sesión: ${
-        error?.message ?? "Sin respuesta de la base de datos."
-      }`,
+      error: `No fue posible actualizar el estado de la sesión: ${msg}`,
     };
   }
-
-  revalidatePath("/calendar");
-  revalidatePath("/");
-
-  return { ok: true, data: updated as PlannedSession };
 }
 
-/**
- * Elimina una sesión planificada del usuario autenticado.
- */
 export async function deletePlannedSession(
   id: string
 ): Promise<ActionResult<{ id: string }>> {
-  const ctx = await getAuthenticatedContext();
-  if (!ctx) {
+  const user = await getAuthenticatedUser();
+  if (!user) {
     return {
       ok: false,
       error: "Debes iniciar sesión para eliminar esta sesión.",
@@ -488,40 +413,32 @@ export async function deletePlannedSession(
     return { ok: false, error: "Identificador de sesión inválido." };
   }
 
-  const { supabase, user } = ctx;
+  try {
+    await sql`
+      delete from public.planned_sessions
+      where id = ${id} and user_id = ${user.id}
+    `;
 
-  const { error } = await supabase
-    .from("planned_sessions")
-    .delete()
-    .eq("id", id)
-    .eq("user_id", user.id);
+    revalidatePath("/calendar");
+    revalidatePath("/");
 
-  if (error) {
+    return { ok: true, data: { id } };
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No fue posible eliminar la sesión planificada: ${error.message}`,
+      error: `No fue posible eliminar la sesión planificada: ${msg}`,
     };
   }
-
-  revalidatePath("/calendar");
-  revalidatePath("/");
-
-  return { ok: true, data: { id } };
 }
 
-/**
- * Inserta únicamente las sesiones confirmadas por el usuario tras la revisión del JSON.
- * Revalida estrictamente en servidor y asigna phase_id por fecha.
- */
 export async function importPlannedSessionsBatch(
   sessions: ImportedSession[]
 ): Promise<ActionResult<PlannedSession[]>> {
-  const ctx = await getAuthenticatedContext();
-  if (!ctx) {
+  const user = await getAuthenticatedUser();
+  if (!user) {
     return { ok: false, error: "Debes iniciar sesión para importar sesiones." };
-  }
-  if (ctx.profileError) {
-    return { ok: false, error: ctx.profileError };
   }
 
   const validation = validatePlanJson({ sessions });
@@ -529,52 +446,69 @@ export async function importPlannedSessionsBatch(
     return { ok: false, error: validation.errors[0] };
   }
 
-  const { supabase, user } = ctx;
+  try {
+    await sql`
+      insert into public.profiles (id)
+      values (${user.id})
+      on conflict (id) do nothing
+    `;
 
-  const profileCheck = await ensureMinimumProfile(supabase, user.id);
-  if (!profileCheck.ok) {
-    return { ok: false, error: profileCheck.error };
-  }
+    const phases = await sql<
+      Pick<TrainingPhase, "id" | "start_date" | "end_date" | "phase_order">[]
+    >`
+      select id, start_date, end_date, phase_order
+      from public.training_phases
+      where user_id = ${user.id}
+      order by phase_order asc
+    `;
 
-  const { data: phases } = await supabase
-    .from("training_phases")
-    .select("id, start_date, end_date, phase_order")
-    .eq("user_id", user.id)
-    .order("phase_order", { ascending: true });
+    const phaseFor = (date: string): string | null =>
+      phases.find((p) => p.start_date <= date && p.end_date >= date)?.id ??
+      null;
 
-  const phaseFor = (date: string): string | null =>
-    (phases ?? []).find((p) => p.start_date <= date && p.end_date >= date)?.id ??
-    null;
+    const inserted: PlannedSession[] = [];
+    for (const s of validation.sessions) {
+      const rows = await sql<PlannedSession[]>`
+        insert into public.planned_sessions (
+          user_id,
+          phase_id,
+          scheduled_date,
+          scheduled_time,
+          discipline,
+          title,
+          target_duration_min,
+          target_distance_km,
+          target_rpe,
+          status,
+          notes
+        )
+        values (
+          ${user.id},
+          ${phaseFor(s.scheduled_date)},
+          ${s.scheduled_date},
+          ${s.scheduled_time},
+          ${s.discipline},
+          ${s.title},
+          ${s.target_duration_min},
+          ${s.target_distance_km},
+          ${s.target_rpe},
+          'planned',
+          ${s.notes}
+        )
+        returning *
+      `;
+      if (rows[0]) inserted.push(rows[0]);
+    }
 
-  const rows = validation.sessions.map((s) => ({
-    user_id: user.id,
-    phase_id: phaseFor(s.scheduled_date),
-    scheduled_date: s.scheduled_date,
-    scheduled_time: s.scheduled_time,
-    discipline: s.discipline,
-    title: s.title,
-    target_duration_min: s.target_duration_min,
-    target_distance_km: s.target_distance_km,
-    target_rpe: s.target_rpe,
-    status: "planned" as SessionStatus,
-    notes: s.notes,
-  }));
-
-  const { data, error } = await supabase
-    .from("planned_sessions")
-    .insert(rows)
-    .select("*");
-
-  if (error || !data) {
+    revalidatePath("/calendar");
+    revalidatePath("/");
+    return { ok: true, data: inserted };
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No fue posible importar las sesiones: ${
-        error?.message ?? "Sin respuesta de la base de datos."
-      }`,
+      error: `No fue posible importar las sesiones: ${msg}`,
     };
   }
-
-  revalidatePath("/calendar");
-  revalidatePath("/");
-  return { ok: true, data: data as PlannedSession[] };
 }

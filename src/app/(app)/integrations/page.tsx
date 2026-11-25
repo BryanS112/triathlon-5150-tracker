@@ -1,7 +1,8 @@
 import * as React from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { sql } from "@/lib/db";
+import { getAuthenticatedUser } from "@/lib/session";
 import { getAppUrl, isStravaConfigured } from "@/lib/strava";
 import {
   IntegrationsView,
@@ -47,43 +48,47 @@ async function IntegrationsContent({
     stravaFlash: strava ?? null,
     stravaErrorDetail: error_detail ?? null,
     appUrl,
-    callbackUrl: `${appUrl || "https://tu-dominio"}/api/strava/callback`,
+    callbackUrl: `${appUrl || "http://localhost:3000"}/api/strava/callback`,
     icsUrl: null,
     notionConnected: false,
     notionDatabaseId: null,
   };
 
-  if (
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  ) {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
+  try {
+    const user = await getAuthenticatedUser();
     if (user) {
-      // Se excluyen access_token y refresh_token: nunca llegan al cliente
-      const { data } = await supabase
-        .from("integration_connections")
-        .select(
-          "id, user_id, provider, expires_at, external_account_id, config, created_at, updated_at"
-        )
-        .eq("user_id", user.id);
+      const data = await sql<IntegrationConnectionSafe[]>`
+        select
+          id,
+          user_id,
+          provider,
+          expires_at,
+          external_account_id,
+          config,
+          created_at,
+          updated_at
+        from public.integration_connections
+        where user_id = ${user.id}
+      `;
 
-      for (const c of (data as IntegrationConnectionSafe[] | null) ?? []) {
+      for (const c of data) {
         if (c.provider === "strava") props.stravaConnected = true;
         if (c.provider === "notion") {
-          const dbId = (c.config as { database_id?: string }).database_id;
+          const dbId = (c.config as { database_id?: string })?.database_id;
           props.notionConnected = true;
           props.notionDatabaseId = dbId ? `…${dbId.slice(-6)}` : null;
         }
         if (c.provider === "calendar_ics") {
-          const t = (c.config as { ics_token?: string }).ics_token;
-          if (t) props.icsUrl = `${appUrl}/api/calendar/ics?token=${t}`;
+          const t = (c.config as { ics_token?: string })?.ics_token;
+          if (t) {
+            const base = appUrl || "http://localhost:3000";
+            props.icsUrl = `${base}/api/calendar/ics?token=${t}`;
+          }
         }
       }
     }
+  } catch (err) {
+    console.error("[integrations] PostgreSQL query error:", err);
   }
 
   return <IntegrationsView {...props} />;

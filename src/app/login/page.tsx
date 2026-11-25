@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Flame, Loader2, AlertCircle, Lock, Mail } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { Flame, Loader2, AlertCircle, Lock, Mail, User } from "lucide-react";
+import { loginWithPassword, registerAccount } from "@/app/auth/actions";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,6 +19,8 @@ import {
 
 export default function LoginPage() {
   const router = useRouter();
+  const [mode, setMode] = React.useState<"login" | "register">("login");
+  const [fullName, setFullName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [isLoading, setIsLoading] = React.useState(false);
@@ -33,38 +35,16 @@ export default function LoginPage() {
       return;
     }
 
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-    if (!supabaseUrl || !supabaseAnonKey) {
-      setErrorMessage(
-        "Faltan las variables de entorno de Supabase (.env.local). Configura NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_ANON_KEY."
-      );
-      return;
-    }
-
     setIsLoading(true);
 
     try {
-      const supabase = createClient();
-      const { error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
-      });
+      const res =
+        mode === "login"
+          ? await loginWithPassword(email, password)
+          : await registerAccount(email, password, fullName);
 
-      if (error) {
-        if (
-          error.message.toLowerCase().includes("invalid login credentials") ||
-          error.message.toLowerCase().includes("invalid_credentials")
-        ) {
-          setErrorMessage(
-            "Credenciales inválidas. Verifica tu correo electrónico y contraseña."
-          );
-        } else {
-          setErrorMessage(
-            "No fue posible iniciar sesión. Verifica tus datos e inténtalo nuevamente."
-          );
-        }
+      if (!res.ok) {
+        setErrorMessage(res.error);
         setIsLoading(false);
         return;
       }
@@ -73,7 +53,7 @@ export default function LoginPage() {
       router.refresh();
     } catch {
       setErrorMessage(
-        "Ocurrió un error de conexión al intentar iniciar sesión. Inténtalo de nuevo."
+        "Ocurrió un error al conectar con el servidor local. Verifica que PostgreSQL esté activo en Docker."
       );
       setIsLoading(false);
     }
@@ -81,13 +61,11 @@ export default function LoginPage() {
 
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center bg-background px-4 py-12">
-      {/* Selector de tema en la esquina superior derecha */}
       <div className="absolute top-4 right-4">
         <ThemeToggle showLabel />
       </div>
 
       <div className="w-full max-w-md space-y-6">
-        {/* Identidad de marca deportiva */}
         <div className="flex flex-col items-center text-center space-y-2.5">
           <div className="flex size-12 items-center justify-center rounded-xl border border-champagne/25 bg-champagne/12 text-champagne">
             <Flame className="size-6" />
@@ -100,17 +78,20 @@ export default function LoginPage() {
               5150 Cartagena Tracker
             </h1>
             <p className="text-sm text-muted-foreground">
-              Plataforma privada de control de carga, fuerza y resistencia
+              Plataforma local de control de carga, fuerza y resistencia (PostgreSQL)
             </p>
           </div>
         </div>
 
-        {/* Tarjeta de inicio de sesión */}
         <Card className="border-border">
           <CardHeader className="space-y-1 pb-4">
-            <CardTitle className="font-display text-lg">Iniciar sesión</CardTitle>
+            <CardTitle className="font-display text-lg">
+              {mode === "login" ? "Iniciar sesión" : "Crear cuenta de atleta"}
+            </CardTitle>
             <CardDescription>
-              Ingresa con tu cuenta de atleta para acceder al panel de entrenamiento.
+              {mode === "login"
+                ? "Ingresa con tu cuenta local para acceder al panel de entrenamiento."
+                : "Crea tu usuario en la base de datos PostgreSQL local."}
             </CardDescription>
           </CardHeader>
 
@@ -122,7 +103,27 @@ export default function LoginPage() {
                   className="flex items-start gap-2.5 rounded-lg border border-burgundy/30 bg-burgundy/12 p-3 text-xs font-medium text-burgundy"
                 >
                   <AlertCircle className="size-4 shrink-0 mt-0.5" />
-                  <span>{errorMessage}</span>
+                  <span className="break-words">{errorMessage}</span>
+                </div>
+              )}
+
+              {mode === "register" && (
+                <div className="space-y-2">
+                  <Label htmlFor="fullName">Nombre del atleta</Label>
+                  <div className="relative">
+                    <User className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
+                    <Input
+                      id="fullName"
+                      name="fullName"
+                      type="text"
+                      autoComplete="name"
+                      placeholder="Bryan Sandoval"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      disabled={isLoading}
+                      className="pl-9"
+                    />
+                  </div>
                 </div>
               )}
 
@@ -153,7 +154,9 @@ export default function LoginPage() {
                     id="password"
                     name="password"
                     type="password"
-                    autoComplete="current-password"
+                    autoComplete={
+                      mode === "login" ? "current-password" : "new-password"
+                    }
                     placeholder="••••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -174,15 +177,32 @@ export default function LoginPage() {
                 {isLoading ? (
                   <>
                     <Loader2 className="size-4 animate-spin" />
-                    <span>Verificando credenciales...</span>
+                    <span>
+                      {mode === "login"
+                        ? "Verificando credenciales..."
+                        : "Creando cuenta..."}
+                    </span>
                   </>
                 ) : (
-                  <span>Acceder al panel</span>
+                  <span>
+                    {mode === "login" ? "Acceder al panel" : "Registrar y entrar"}
+                  </span>
                 )}
               </Button>
-              <p className="text-center text-xs text-muted-foreground">
-                Acceso exclusivo personal · Sin registro público habilitado
-              </p>
+
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() => {
+                  setErrorMessage(null);
+                  setMode((prev) => (prev === "login" ? "register" : "login"));
+                }}
+                className="text-center text-xs font-medium text-primary underline-offset-4 hover:underline cursor-pointer"
+              >
+                {mode === "login"
+                  ? "¿Primera vez en local? Crear cuenta de atleta"
+                  : "¿Ya tienes cuenta? Iniciar sesión"}
+              </button>
             </CardFooter>
           </form>
         </Card>

@@ -1,7 +1,8 @@
 import * as React from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { sql } from "@/lib/db";
+import { getAuthenticatedUser } from "@/lib/session";
 import { addDays, parseISODate, toISODate } from "@/lib/date-utils";
 import { getTodayISO } from "@/lib/today";
 import { WellnessView } from "@/components/wellness/WellnessView";
@@ -36,25 +37,20 @@ async function WellnessContent() {
 
   let logs: DailyWellness[] = [];
 
-  if (
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  ) {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
+  try {
+    const user = await getAuthenticatedUser();
     if (user) {
-      const { data } = await supabase
-        .from("daily_wellness")
-        .select("*")
-        .eq("user_id", user.id)
-        .gte("log_date", fromISO)
-        .lte("log_date", todayISO)
-        .order("log_date", { ascending: false });
-      logs = (data as DailyWellness[] | null) ?? [];
+      logs = await sql<DailyWellness[]>`
+        select *
+        from public.daily_wellness
+        where user_id = ${user.id}
+          and log_date >= ${fromISO}
+          and log_date <= ${todayISO}
+        order by log_date desc
+      `;
     }
+  } catch (err) {
+    console.error("[wellness] PostgreSQL query error:", err);
   }
 
   return <WellnessView initialLogs={logs} initialTodayISO={todayISO} />;

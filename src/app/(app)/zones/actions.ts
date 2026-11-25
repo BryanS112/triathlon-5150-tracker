@@ -37,9 +37,11 @@ async function getAuthenticatedContext() {
     error,
   } = await supabase.auth.getUser();
   if (error || !user) return null;
+
   await supabase
     .from("profiles")
     .upsert({ id: user.id }, { onConflict: "id", ignoreDuplicates: true });
+
   return { supabase, user };
 }
 
@@ -88,20 +90,49 @@ export async function updateAthleteProfile(
   const weight = optionalNumber(data.weight_kg, "El peso (kg)", 30, 250);
   if (!weight.ok) return weight;
 
-  const { error } = await ctx.supabase.from("profiles").upsert(
+  const roundedHeight =
+    height.value === null ? null : Math.round(height.value * 10) / 10;
+  const roundedWeight =
+    weight.value === null ? null : Math.round(weight.value * 100) / 100;
+
+  let { error } = await ctx.supabase.from("profiles").upsert(
     {
       id: ctx.user.id,
       full_name: name,
       target_race_name: raceName,
       target_race_date: data.target_race_date,
-      height_cm: height.value === null ? null : Math.round(height.value * 10) / 10,
-      weight_kg: weight.value === null ? null : Math.round(weight.value * 100) / 100,
+      height_cm: roundedHeight,
+      weight_kg: roundedWeight,
       weight_is_confirmed: Boolean(data.weight_is_confirmed),
     },
     { onConflict: "id" }
   );
 
-  if (error) return { ok: false, error: "No se pudo guardar el perfil." };
+  // Fallback si la migración 003 (height_cm / weight_is_confirmed) aún no está aplicada en Supabase
+  if (
+    error &&
+    (error.message.includes("height_cm") ||
+      error.message.includes("weight_is_confirmed"))
+  ) {
+    const retry = await ctx.supabase.from("profiles").upsert(
+      {
+        id: ctx.user.id,
+        full_name: name,
+        target_race_name: raceName,
+        target_race_date: data.target_race_date,
+        weight_kg: roundedWeight,
+      },
+      { onConflict: "id" }
+    );
+    error = retry.error;
+  }
+
+  if (error) {
+    return {
+      ok: false,
+      error: `No se pudo guardar el perfil: ${error.message}`,
+    };
+  }
   revalidateAll();
   return { ok: true, data: undefined };
 }
@@ -177,7 +208,12 @@ export async function upsertTrainingZones(
     { onConflict: "user_id,discipline" }
   );
 
-  if (error) return { ok: false, error: "No se pudieron guardar las zonas." };
+  if (error) {
+    return {
+      ok: false,
+      error: `No se pudieron guardar las zonas: ${error.message}`,
+    };
+  }
   revalidateAll();
   return { ok: true, data: undefined };
 }

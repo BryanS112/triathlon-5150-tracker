@@ -121,6 +121,40 @@ function validateSessionInput(
 }
 
 /**
+ * Garantiza que exista la fila mínima del usuario en public.profiles
+ * para no violar claves foráneas hacia profiles(id).
+ */
+async function ensureMinimumProfile(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { error } = await supabase.from("profiles").upsert(
+    {
+      id: userId,
+    },
+    { onConflict: "id", ignoreDuplicates: true }
+  );
+
+  if (error) {
+    // Verificamos si el perfil ya existe a pesar del error (p. ej. políticas RLS solo de lectura/update)
+    const { data: existing } = await supabase
+      .from("profiles")
+      .select("id")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (!existing) {
+      return {
+        ok: false,
+        error: `No se pudo inicializar el perfil del usuario en profiles: ${error.message}`,
+      };
+    }
+  }
+
+  return { ok: true };
+}
+
+/**
  * Obtiene el usuario autenticado y garantiza que exista su fila en public.profiles
  * (necesario por las claves foráneas hacia profiles(id)).
  */
@@ -135,15 +169,13 @@ async function getAuthenticatedContext() {
     return null;
   }
 
-  // Asegura la existencia del perfil sin sobrescribir datos existentes
-  await supabase.from("profiles").upsert(
-    {
-      id: user.id,
-    },
-    { onConflict: "id", ignoreDuplicates: true }
-  );
+  const profileCheck = await ensureMinimumProfile(supabase, user.id);
 
-  return { supabase, user };
+  return {
+    supabase,
+    user,
+    profileError: profileCheck.ok ? null : profileCheck.error,
+  };
 }
 
 /**
@@ -177,6 +209,9 @@ export async function seedDefaultPhases(): Promise<
   if (!ctx) {
     return { ok: false, error: "Debes iniciar sesión para realizar esta acción." };
   }
+  if (ctx.profileError) {
+    return { ok: false, error: ctx.profileError };
+  }
 
   const { supabase, user } = ctx;
 
@@ -189,7 +224,7 @@ export async function seedDefaultPhases(): Promise<
   if (fetchError) {
     return {
       ok: false,
-      error: "No fue posible consultar las etapas de entrenamiento.",
+      error: `No fue posible consultar las etapas de entrenamiento: ${fetchError.message}`,
     };
   }
 
@@ -215,12 +250,14 @@ export async function seedDefaultPhases(): Promise<
   if (insertError || !inserted) {
     return {
       ok: false,
-      error: "No fue posible cargar las etapas del 5150. Inténtalo de nuevo.",
+      error: `No fue posible cargar las etapas del 5150: ${
+        insertError?.message ?? "Sin respuesta de la base de datos."
+      }`,
     };
   }
 
   // Re-vincular sesiones existentes sin etapa si caen dentro de alguna etapa recién creada
-  const insertedPhases = inserted as TrainingPhase[];
+  const insertedPhases = insertedPhasesCast(inserted);
   for (const phase of insertedPhases) {
     await supabase
       .from("planned_sessions")
@@ -237,6 +274,10 @@ export async function seedDefaultPhases(): Promise<
   return { ok: true, data: insertedPhases };
 }
 
+function insertedPhasesCast(rows: unknown[]): TrainingPhase[] {
+  return rows as TrainingPhase[];
+}
+
 /**
  * Crea una sesión planificada y asigna automáticamente phase_id si la fecha cae dentro de una etapa.
  */
@@ -247,6 +288,9 @@ export async function createPlannedSession(
   if (!ctx) {
     return { ok: false, error: "Debes iniciar sesión para crear una sesión." };
   }
+  if (ctx.profileError) {
+    return { ok: false, error: ctx.profileError };
+  }
 
   const validation = validateSessionInput(data);
   if (!validation.valid) {
@@ -255,6 +299,12 @@ export async function createPlannedSession(
 
   const { supabase, user } = ctx;
   const { normalized } = validation;
+
+  // Garantiza el registro mínimo en profiles antes de insertar en planned_sessions
+  const profileCheck = await ensureMinimumProfile(supabase, user.id);
+  if (!profileCheck.ok) {
+    return { ok: false, error: profileCheck.error };
+  }
 
   const phaseId = await resolvePhaseIdForDate(
     supabase,
@@ -283,7 +333,9 @@ export async function createPlannedSession(
   if (error || !created) {
     return {
       ok: false,
-      error: "No fue posible guardar la sesión planificada.",
+      error: `No fue posible guardar la sesión planificada: ${
+        error?.message ?? "Sin respuesta de la base de datos."
+      }`,
     };
   }
 
@@ -303,6 +355,9 @@ export async function updatePlannedSession(
   const ctx = await getAuthenticatedContext();
   if (!ctx) {
     return { ok: false, error: "Debes iniciar sesión para editar esta sesión." };
+  }
+  if (ctx.profileError) {
+    return { ok: false, error: ctx.profileError };
   }
 
   if (!id) {
@@ -346,7 +401,9 @@ export async function updatePlannedSession(
   if (error || !updated) {
     return {
       ok: false,
-      error: "No fue posible actualizar la sesión planificada.",
+      error: `No fue posible actualizar la sesión planificada: ${
+        error?.message ?? "Sin respuesta de la base de datos."
+      }`,
     };
   }
 
@@ -391,7 +448,9 @@ export async function updateSessionStatus(
   if (error || !updated) {
     return {
       ok: false,
-      error: "No fue posible actualizar el estado de la sesión.",
+      error: `No fue posible actualizar el estado de la sesión: ${
+        error?.message ?? "Sin respuesta de la base de datos."
+      }`,
     };
   }
 
@@ -430,7 +489,7 @@ export async function deletePlannedSession(
   if (error) {
     return {
       ok: false,
-      error: "No fue posible eliminar la sesión planificada.",
+      error: `No fue posible eliminar la sesión planificada: ${error.message}`,
     };
   }
 
@@ -451,6 +510,9 @@ export async function importPlannedSessionsBatch(
   if (!ctx) {
     return { ok: false, error: "Debes iniciar sesión para importar sesiones." };
   }
+  if (ctx.profileError) {
+    return { ok: false, error: ctx.profileError };
+  }
 
   const validation = validatePlanJson({ sessions });
   if (!validation.ok) {
@@ -458,6 +520,12 @@ export async function importPlannedSessionsBatch(
   }
 
   const { supabase, user } = ctx;
+
+  const profileCheck = await ensureMinimumProfile(supabase, user.id);
+  if (!profileCheck.ok) {
+    return { ok: false, error: profileCheck.error };
+  }
+
   const { data: phases } = await supabase
     .from("training_phases")
     .select("id, start_date, end_date, phase_order")
@@ -488,7 +556,12 @@ export async function importPlannedSessionsBatch(
     .select("*");
 
   if (error || !data) {
-    return { ok: false, error: "No fue posible importar las sesiones. Inténtalo de nuevo." };
+    return {
+      ok: false,
+      error: `No fue posible importar las sesiones: ${
+        error?.message ?? "Sin respuesta de la base de datos."
+      }`,
+    };
   }
 
   revalidatePath("/calendar");

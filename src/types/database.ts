@@ -21,7 +21,7 @@ export interface Profile {
   target_race_date: string | null;
   weight_kg: number | null;
   height_cm: number | null;
-  weight_is_confirmed: boolean;
+  weight_is_confirmed: boolean | null;
   created_at: string;
 }
 
@@ -49,7 +49,7 @@ export interface PlannedSession {
   target_rpe: number | null;
   notes: string | null;
   status: SessionStatus;
-  notion_page_id: string | null;
+  notion_page_id?: string | null;
   created_at: string;
   updated_at: string;
 }

@@ -40,7 +40,7 @@ export function AthleteProfileCard({ profile, recentWeights }: Props) {
     profile?.weight_kg != null ? String(profile.weight_kg) : ""
   );
   const [confirmed, setConfirmed] = React.useState(
-    profile?.weight_is_confirmed ?? false
+    Boolean(profile?.weight_is_confirmed)
   );
   const [msg, setMsg] = React.useState<{ ok: boolean; text: string } | null>(null);
 
@@ -48,20 +48,30 @@ export function AthleteProfileCard({ profile, recentWeights }: Props) {
     e.preventDefault();
     setMsg(null);
     startTransition(async () => {
-      const res = await updateAthleteProfile({
-        full_name: name.trim() || null,
-        target_race_name: raceName,
-        target_race_date: raceDate,
-        height_cm: numOrNull(height),
-        weight_kg: numOrNull(weight),
-        weight_is_confirmed: confirmed,
-      });
-      if (!res.ok) {
-        setMsg({ ok: false, text: res.error });
-        return;
+      try {
+        const res = await updateAthleteProfile({
+          full_name: name.trim() || null,
+          target_race_name: raceName,
+          target_race_date: raceDate,
+          height_cm: numOrNull(height),
+          weight_kg: numOrNull(weight),
+          weight_is_confirmed: confirmed,
+        });
+        if (!res.ok) {
+          setMsg({ ok: false, text: res.error });
+          return;
+        }
+        setMsg({ ok: true, text: "Perfil guardado." });
+        router.refresh();
+      } catch (err) {
+        setMsg({
+          ok: false,
+          text:
+            err instanceof Error
+              ? err.message
+              : "Error inesperado al guardar el perfil.",
+        });
       }
-      setMsg({ ok: true, text: "Perfil guardado." });
-      router.refresh();
     });
   };
 
@@ -122,11 +132,15 @@ export function AthleteProfileCard({ profile, recentWeights }: Props) {
             className={
               msg.ok
                 ? "flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-sm text-foreground"
-                : "flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+                : "flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
             }
           >
-            {msg.ok ? <CheckCircle2 className="size-4 text-primary" /> : <AlertCircle className="size-4" />}
-            <span>{msg.text}</span>
+            {msg.ok ? (
+              <CheckCircle2 className="size-4 shrink-0 text-primary" />
+            ) : (
+              <AlertCircle className="mt-0.5 size-4 shrink-0" />
+            )}
+            <span className="break-words">{msg.text}</span>
           </div>
         )}
 

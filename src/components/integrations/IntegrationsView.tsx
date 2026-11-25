@@ -33,6 +33,7 @@ export interface IntegrationsViewProps {
   stravaConfigured: boolean;
   stravaConnected: boolean;
   stravaFlash: string | null;
+  stravaErrorDetail?: string | null;
   appUrl: string;
   callbackUrl: string;
   icsUrl: string | null;
@@ -171,7 +172,16 @@ export function IntegrationsView(props: IntegrationsViewProps) {
         </div>
       </div>
 
-      {flash && <Notice ok={flash.ok}>{flash.text}</Notice>}
+      {flash && (
+        <Notice ok={flash.ok}>
+          <span>{flash.text}</span>
+          {props.stravaErrorDetail && (
+            <span className="mt-0.5 block font-mono text-[11px] break-words opacity-90">
+              Detalle: {props.stravaErrorDetail}
+            </span>
+          )}
+        </Notice>
+      )}
       {error && <Notice ok={false}>{error}</Notice>}
 
       <div className="grid gap-4 md:grid-cols-2">

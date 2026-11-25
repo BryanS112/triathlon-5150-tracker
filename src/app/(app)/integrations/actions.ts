@@ -53,7 +53,12 @@ export async function generateIcsToken(): Promise<ActionResult> {
     { onConflict: "user_id,provider" }
   );
 
-  if (error) return { ok: false, error: "No se pudo generar el enlace del calendario." };
+  if (error) {
+    return {
+      ok: false,
+      error: `No se pudo generar el enlace del calendario: ${error.message}`,
+    };
+  }
   revalidatePath("/integrations");
   return { ok: true, data: undefined };
 }
@@ -75,7 +80,12 @@ export async function disconnectProvider(
     .eq("user_id", ctx.user.id)
     .eq("provider", provider);
 
-  if (error) return { ok: false, error: "No se pudo desconectar la integración." };
+  if (error) {
+    return {
+      ok: false,
+      error: `No se pudo desconectar la integración: ${error.message}`,
+    };
+  }
   revalidatePath("/integrations");
   revalidatePath("/calendar");
   revalidatePath("/endurance");
@@ -196,7 +206,12 @@ export async function syncStravaActivities(): Promise<
       })
       .select("id");
 
-    if (error) return { ok: false, error: "No se pudieron guardar las actividades de Strava." };
+    if (error) {
+      return {
+        ok: false,
+        error: `No se pudieron guardar las actividades de Strava: ${error.message}`,
+      };
+    }
     inserted = data?.length ?? 0;
   }
 
@@ -235,7 +250,12 @@ export async function saveNotionConfig(
     { onConflict: "user_id,provider" }
   );
 
-  if (error) return { ok: false, error: "No se pudo guardar la configuración de Notion." };
+  if (error) {
+    return {
+      ok: false,
+      error: `No se pudo guardar la configuración de Notion: ${error.message}`,
+    };
+  }
   revalidatePath("/integrations");
   revalidatePath("/calendar");
   return { ok: true, data: undefined };

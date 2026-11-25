@@ -35,16 +35,17 @@ function IntegrationsSkeleton() {
 async function IntegrationsContent({
   searchParams,
 }: {
-  searchParams: Promise<{ strava?: string }>;
+  searchParams: Promise<{ strava?: string; error_detail?: string }>;
 }) {
   await connection();
-  const { strava } = await searchParams;
+  const { strava, error_detail } = await searchParams;
 
   const appUrl = getAppUrl();
   const props: IntegrationsViewProps = {
     stravaConfigured: isStravaConfigured(),
     stravaConnected: false,
     stravaFlash: strava ?? null,
+    stravaErrorDetail: error_detail ?? null,
     appUrl,
     callbackUrl: `${appUrl || "https://tu-dominio"}/api/strava/callback`,
     icsUrl: null,
@@ -91,7 +92,7 @@ async function IntegrationsContent({
 export default function IntegrationsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ strava?: string }>;
+  searchParams: Promise<{ strava?: string; error_detail?: string }>;
 }) {
   return (
     <React.Suspense fallback={<IntegrationsSkeleton />}>

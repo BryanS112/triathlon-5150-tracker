@@ -1,5 +1,5 @@
 import { SignJWT, jwtVerify } from "jose";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { sql } from "@/lib/db";
 
 export const SESSION_COOKIE_NAME = "triathlon_5150_session";
@@ -43,12 +43,29 @@ export async function verifySessionToken(
   }
 }
 
+async function isHttpsRequest(): Promise<boolean> {
+  try {
+    const reqHeaders = await headers();
+    const forwardedProto = reqHeaders.get("x-forwarded-proto") ?? "";
+    const origin = reqHeaders.get("origin") ?? "";
+    const referer = reqHeaders.get("referer") ?? "";
+    return (
+      forwardedProto.toLowerCase() === "https" ||
+      origin.startsWith("https://") ||
+      referer.startsWith("https://")
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function setSessionCookie(user: SessionUser): Promise<void> {
   const token = await signSessionToken(user);
   const cookieStore = await cookies();
+  const isHttps = await isHttpsRequest();
   cookieStore.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: isHttps,
     sameSite: "lax",
     path: "/",
     maxAge: SESSION_MAX_AGE_SEC,

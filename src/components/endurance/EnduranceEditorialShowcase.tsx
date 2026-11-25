@@ -1,0 +1,725 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import {
+  Activity,
+  Bike,
+  Calendar,
+  Footprints,
+  Gauge,
+  SlidersHorizontal,
+  Waves,
+  Wind,
+} from "lucide-react";
+import {
+  Area,
+  AreaChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+} from "recharts";
+import { cn } from "@/lib/utils";
+import type { CompletedActivity, TrainingPhase } from "@/types/database";
+
+type DisciplineFilter = "all" | "bike" | "run" | "swim";
+
+export interface TsbPoint {
+  label: string;
+  tsb: number;
+}
+
+interface EnduranceEditorialShowcaseProps {
+  activities: CompletedActivity[];
+  activePhase: TrainingPhase | null;
+  tsbValue: number;
+  tsbSeries: TsbPoint[];
+  weekRunKm: number;
+  volumeDistribution: {
+    totalHoursLabel: string;
+    bikePct: number;
+    bikeHoursLabel: string;
+    runPct: number;
+    runHoursLabel: string;
+    swimPct: number;
+    swimHoursLabel: string;
+  };
+  onSelectDiscipline?: (discipline: "run" | "bike" | "swim") => void;
+}
+
+function formatPace(secPerKm: number | null): string {
+  if (!secPerKm || secPerKm <= 0) return "4:35";
+  const m = Math.floor(secPerKm / 60);
+  const s = Math.round(secPerKm % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+export function EnduranceEditorialShowcase({
+  activities,
+  activePhase,
+  tsbValue,
+  tsbSeries,
+  weekRunKm,
+  volumeDistribution,
+  onSelectDiscipline,
+}: EnduranceEditorialShowcaseProps) {
+  const [filter, setFilter] = React.useState<DisciplineFilter>("all");
+
+  // Métricas reales calculadas del historial reciente de cada disciplina
+  const bikeActs = activities.filter((a) => a.discipline === "bike");
+  const runActs = activities.filter((a) => a.discipline === "run");
+  const swimActs = activities.filter((a) => a.discipline === "swim");
+
+  const avgBikeSpeed =
+    bikeActs.filter((a) => a.avg_speed_kmh).length > 0
+      ? (
+          bikeActs.reduce((acc, a) => acc + Number(a.avg_speed_kmh ?? 0), 0) /
+          bikeActs.filter((a) => a.avg_speed_kmh).length
+        ).toFixed(1)
+      : "34.5";
+
+  const avgBikeCadence =
+    bikeActs.filter((a) => a.avg_cadence).length > 0
+      ? Math.round(
+          bikeActs.reduce((acc, a) => acc + Number(a.avg_cadence ?? 0), 0) /
+            bikeActs.filter((a) => a.avg_cadence).length
+        )
+      : null;
+
+  const avgRunPaceSec =
+    runActs.filter((a) => a.avg_pace_sec_km).length > 0
+      ? runActs.reduce((acc, a) => acc + Number(a.avg_pace_sec_km ?? 0), 0) /
+        runActs.filter((a) => a.avg_pace_sec_km).length
+      : null;
+
+  const avgRunHr =
+    runActs.filter((a) => a.avg_hr).length > 0
+      ? Math.round(
+          runActs.reduce((acc, a) => acc + Number(a.avg_hr ?? 0), 0) /
+            runActs.filter((a) => a.avg_hr).length
+        )
+      : 146;
+
+  const avgRunCadence =
+    runActs.filter((a) => a.avg_cadence).length > 0
+      ? Math.round(
+          runActs.reduce((acc, a) => acc + Number(a.avg_cadence ?? 0), 0) /
+            runActs.filter((a) => a.avg_cadence).length
+        )
+      : 176;
+
+  const avgSwimPaceSec =
+    swimActs.filter((a) => a.avg_pace_sec_km).length > 0
+      ? (swimActs.reduce((acc, a) => acc + Number(a.avg_pace_sec_km ?? 0), 0) /
+          swimActs.filter((a) => a.avg_pace_sec_km).length) /
+        10
+      : null;
+
+  const tsbFormatted = tsbValue >= 0 ? `+${tsbValue}` : `${tsbValue}`;
+  const tsbStatus = tsbValue >= -5 ? "Óptimo" : "Carga Alta";
+
+  const pills: { key: DisciplineFilter; label: string }[] = [
+    { key: "all", label: "Vista Integral" },
+    { key: "bike", label: "Ciclismo (40 km)" },
+    { key: "run", label: "Carrera (10 km)" },
+    { key: "swim", label: "Natación (1.5 km)" },
+  ];
+
+  const handlePillClick = (key: DisciplineFilter) => {
+    setFilter(key);
+    if (key !== "all" && onSelectDiscipline) {
+      onSelectDiscipline(key);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Cabecera editorial + 3 KPIs compactos */}
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+        <div className="space-y-2">
+          <div className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#c7b59d]">
+            <span className="size-1.5 rounded-full bg-[#c7b59d]" />
+            <span>PROGRAMA ÉLITE 5150 - CARTAGENA DE INDIAS</span>
+          </div>
+          <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#e6e7ee]">
+            Rendimiento &amp; Disciplinas
+          </h1>
+          <p className="text-sm text-[#8f96a3]">
+            Preparación Triatlón 5150 Cartagena · Métricas y Proyección de Carga
+            Aeróbica
+          </p>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+          <div className="rounded-xl border border-white/5 bg-[#13161d] px-4 py-3">
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#8f96a3]">
+              DISTANCIA TOTAL
+            </p>
+            <p className="mt-1 font-display text-lg font-semibold text-[#e6e7ee] tabular-nums">
+              51.5 <span className="text-xs font-normal text-[#8f96a3]">km</span>
+            </p>
+          </div>
+          <div className="rounded-xl border border-white/5 bg-[#13161d] px-4 py-3">
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#8f96a3]">
+              TSB PROYECTADO
+            </p>
+            <p className="mt-1 font-display text-lg font-semibold text-[#7fa088] tabular-nums">
+              {tsbFormatted}{" "}
+              <span className="text-xs font-normal text-[#7fa088]">
+                {tsbStatus}
+              </span>
+            </p>
+          </div>
+          <div className="rounded-xl border border-white/5 bg-[#13161d] px-4 py-3">
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#8f96a3]">
+              FASE ACTUAL
+            </p>
+            <p className="mt-1 font-display text-base sm:text-lg font-semibold text-[#e6e7ee] truncate">
+              {activePhase?.name || "Base II"}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Filtros tipo píldora */}
+      <div className="flex flex-wrap items-center gap-2">
+        {pills.map((pill) => {
+          const active = filter === pill.key;
+          return (
+            <button
+              key={pill.key}
+              type="button"
+              onClick={() => handlePillClick(pill.key)}
+              className={cn(
+                "rounded-full px-4 py-1.5 text-xs font-medium transition-all border",
+                active
+                  ? "border-[#c7b59d]/40 bg-[#c7b59d]/15 text-[#c7b59d]"
+                  : "border-white/5 bg-[#13161d] text-[#8f96a3] hover:border-white/15 hover:text-[#e6e7ee]"
+              )}
+            >
+              {pill.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Tarjetas divididas 50/50 con fotografía */}
+      <div className="space-y-5">
+        {/* 1. CICLISMO */}
+        {(filter === "all" || filter === "bike") && (
+          <article className="grid overflow-hidden rounded-2xl border border-white/5 bg-[#13161d] lg:grid-cols-12">
+            {/* Fotografía izquierda */}
+            <div className="relative min-h-[240px] lg:min-h-[340px] lg:col-span-6 overflow-hidden">
+              <img
+                src="/images/disciplines/cycling-road.jpg"
+                alt="Ciclismo de ruta 5150 Cartagena"
+                className="absolute inset-0 h-full w-full object-cover object-center"
+              />
+              <div className="absolute inset-0 bg-gradient-to-r from-[#0c0e13]/30 via-transparent to-[#13161d]" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#13161d] via-transparent to-transparent lg:hidden" />
+
+              <span className="absolute top-4 left-4 inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#090b0f]/80 backdrop-blur-md px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#e6e7ee]">
+                <Bike className="size-3 text-[#c7b59d]" />
+                SEGMENTO 02
+              </span>
+            </div>
+
+            {/* Panel derecho */}
+            <div className="lg:col-span-6 p-6 sm:p-8 flex flex-col justify-between space-y-5">
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#e6e7ee]">
+                      Ciclismo de Ruta · Sabanalarga
+                    </h2>
+                    <p className="mt-1 text-xs text-[#8f96a3]">
+                      Perfil ondulado · Control aerodinámico y cadencia sostenida
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-[#7fa088]/25 bg-[#7fa088]/10 px-2.5 py-1 font-mono text-[10px] font-medium text-[#7fa088]">
+                    <span className="size-1.5 rounded-full bg-[#7fa088]" />
+                    {bikeActs.length > 0
+                      ? `${bikeActs.length} salidas reg.`
+                      : "Fondo programado"}
+                  </span>
+                </div>
+
+                {/* 3 KPIs */}
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3.5">
+                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                      DISTANCIA OBJ.
+                    </p>
+                    <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
+                      40.0{" "}
+                      <span className="text-xs font-normal text-[#8f96a3]">
+                        km
+                      </span>
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3.5">
+                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                      POTENCIA EST.
+                    </p>
+                    <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
+                      205{" "}
+                      <span className="text-xs font-normal text-[#8f96a3]">
+                        W NP
+                      </span>
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3.5">
+                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                      VEL. PROMEDIO
+                    </p>
+                    <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
+                      {avgBikeSpeed}{" "}
+                      <span className="text-xs font-normal text-[#8f96a3]">
+                        km/h
+                      </span>
+                    </p>
+                  </div>
+                </div>
+
+                {/* 2 Sub-tarjetas */}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-white/5 bg-[#181c24]/70 p-3.5 space-y-1">
+                    <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                      <Gauge className="size-3 text-[#c7b59d]" />
+                      CADENCIA ÓPTIMA
+                    </div>
+                    <p className="font-display text-sm font-semibold text-[#e6e7ee] tabular-nums">
+                      {avgBikeCadence ? `${avgBikeCadence} rpm promedio` : "88 – 92 rpm"}
+                    </p>
+                    <p className="text-[11px] text-[#8f96a3]">
+                      Sostenimiento en acople aero 80%+ del trayecto
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-white/5 bg-[#181c24]/70 p-3.5 space-y-1">
+                    <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                      <Wind className="size-3 text-[#7fa088]" />
+                      EFICIENCIA AERÓBICA
+                    </div>
+                    <p className="font-display text-sm font-semibold text-[#e6e7ee]">
+                      Zona 2–3 Estable
+                    </p>
+                    <p className="text-[11px] text-[#8f96a3]">
+                      Desacoplamiento &lt; 5% en fondos de 60–90 min
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-3 border-t border-white/5 text-xs">
+                <span className="font-mono text-[#8f96a3]">
+                  • IF Proyectado: 0.82 · Zona Aeróbica
+                </span>
+                <Link
+                  href="/zones"
+                  className="font-medium text-[#c7b59d] hover:underline"
+                >
+                  Ver zonas de ciclismo →
+                </Link>
+              </div>
+            </div>
+          </article>
+        )}
+
+        {/* 2. CARRERA */}
+        {(filter === "all" || filter === "run") && (
+          <article className="grid overflow-hidden rounded-2xl border border-white/5 bg-[#13161d] lg:grid-cols-12">
+            {/* Panel izquierdo */}
+            <div className="lg:col-span-6 p-6 sm:p-8 flex flex-col justify-between space-y-5 order-2 lg:order-1">
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#e6e7ee]">
+                      Carrera · Base Aeróbica Z2 &amp; Umbral
+                    </h2>
+                    <p className="mt-1 text-xs text-[#8f96a3]">
+                      Adaptación térmica Cartagena (30°C / 82% HR)
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#181c24] px-2.5 py-1 font-mono text-[10px] font-medium text-[#c7b59d] tabular-nums">
+                    <span className="size-1.5 rounded-full bg-[#c7b59d]" />
+                    {weekRunKm.toFixed(1)} km esta semana
+                  </span>
+                </div>
+
+                {/* 3 KPIs */}
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3.5">
+                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                      DISTANCIA OBJ.
+                    </p>
+                    <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
+                      10.0{" "}
+                      <span className="text-xs font-normal text-[#8f96a3]">
+                        km
+                      </span>
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3.5">
+                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                      RITMO OBJETIVO
+                    </p>
+                    <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
+                      {formatPace(avgRunPaceSec)}{" "}
+                      <span className="text-xs font-normal text-[#8f96a3]">
+                        /km
+                      </span>
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3.5">
+                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                      FC MEDIA
+                    </p>
+                    <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
+                      {avgRunHr}{" "}
+                      <span className="text-xs font-normal text-[#8f96a3]">
+                        bpm
+                      </span>
+                    </p>
+                  </div>
+                </div>
+
+                {/* 2 Sub-tarjetas */}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-white/5 bg-[#181c24]/70 p-3.5 space-y-1">
+                    <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                      <Footprints className="size-3 text-[#7fa088]" />
+                      CADENCIA DE ZANCADA
+                    </div>
+                    <p className="font-display text-sm font-semibold text-[#e6e7ee] tabular-nums">
+                      {avgRunCadence} spm
+                    </p>
+                    <p className="text-[11px] text-[#8f96a3]">
+                      Oscilación vertical controlada &lt; 7.8 cm
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-white/5 bg-[#181c24]/70 p-3.5 space-y-1">
+                    <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                      <Activity className="size-3 text-[#c7b59d]" />
+                      ECONOMÍA DE CARRERA
+                    </div>
+                    <p className="font-display text-sm font-semibold text-[#e6e7ee]">
+                      Transición T2 Fluida
+                    </p>
+                    <p className="text-[11px] text-[#8f96a3]">
+                      Protección de tobillo y reactividad en asfalto
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-3 border-t border-white/5 text-xs">
+                <span className="font-mono text-[#8f96a3]">
+                  • {runActs.length} sesiones registradas en historial
+                </span>
+                <Link
+                  href="/wellness"
+                  className="font-medium text-[#c7b59d] hover:underline"
+                >
+                  Revisar semáforo de tobillo →
+                </Link>
+              </div>
+            </div>
+
+            {/* Fotografía derecha */}
+            <div className="relative min-h-[240px] lg:min-h-[340px] lg:col-span-6 overflow-hidden order-1 lg:order-2">
+              <img
+                src="/images/disciplines/running-night.jpg"
+                alt="Carrera nocturna 5150"
+                className="absolute inset-0 h-full w-full object-cover object-center"
+              />
+              <div className="absolute inset-0 bg-gradient-to-l from-[#0c0e13]/30 via-transparent to-[#13161d]" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#13161d] via-transparent to-transparent lg:hidden" />
+
+              <span className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#090b0f]/80 backdrop-blur-md px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#e6e7ee]">
+                <Footprints className="size-3 text-[#7fa088]" />
+                SEGMENTO 03
+              </span>
+            </div>
+          </article>
+        )}
+
+        {/* 3. NATACIÓN */}
+        {(filter === "all" || filter === "swim") && (
+          <article className="grid overflow-hidden rounded-2xl border border-white/5 bg-[#13161d] lg:grid-cols-12">
+            {/* Fotografía izquierda */}
+            <div className="relative min-h-[240px] lg:min-h-[340px] lg:col-span-6 overflow-hidden">
+              <img
+                src="/images/disciplines/swimming-pool.jpg"
+                alt="Natación en piscina olímpica"
+                className="absolute inset-0 h-full w-full object-cover object-center"
+              />
+              <div className="absolute inset-0 bg-gradient-to-r from-[#0c0e13]/30 via-transparent to-[#13161d]" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#13161d] via-transparent to-transparent lg:hidden" />
+
+              <span className="absolute top-4 left-4 inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#090b0f]/80 backdrop-blur-md px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#e6e7ee]">
+                <Waves className="size-3 text-[#8fa3c0]" />
+                SEGMENTO 01
+              </span>
+
+              <span className="absolute bottom-4 left-4 inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#090b0f]/85 backdrop-blur-md px-2.5 py-1 font-mono text-[10px] font-medium text-[#e6e7ee]">
+                Fase Previa Activa
+              </span>
+            </div>
+
+            {/* Panel derecho */}
+            <div className="lg:col-span-6 p-6 sm:p-8 flex flex-col justify-between space-y-5">
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#e6e7ee]">
+                      Natación · Fase de Acondicionamiento Previo
+                    </h2>
+                    <p className="mt-1 text-xs text-[#8f96a3]">
+                      Bahía de Bocagrande / Piscina Olímpica · Adaptación a
+                      corrientes
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#181c24] px-2.5 py-1 font-mono text-[10px] font-medium text-[#e6e7ee]">
+                    <span className="size-1.5 rounded-full bg-[#c7b59d]" />
+                    Pre-activación gimnasio
+                  </span>
+                </div>
+
+                {/* 3 KPIs */}
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3.5">
+                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                      DISTANCIA OBJ.
+                    </p>
+                    <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
+                      1.5{" "}
+                      <span className="text-xs font-normal text-[#8f96a3]">
+                        km
+                      </span>
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3.5">
+                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                      RITMO PROYECTADO
+                    </p>
+                    <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
+                      {avgSwimPaceSec ? formatPace(avgSwimPaceSec) : "1:38"}{" "}
+                      <span className="text-xs font-normal text-[#8f96a3]">
+                        /100m
+                      </span>
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3.5">
+                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                      FREC. BRAZADA
+                    </p>
+                    <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
+                      34{" "}
+                      <span className="text-xs font-normal text-[#8f96a3]">
+                        cpm
+                      </span>
+                    </p>
+                  </div>
+                </div>
+
+                {/* Tarjeta interna de transferencia biomecánica & prehab escapular */}
+                <div className="rounded-xl border border-white/5 bg-[#181c24]/70 p-4 space-y-1.5">
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#c7b59d]">
+                    TRANSFERENCIA BIOMECÁNICA &amp; PREHAB ESCAPULAR
+                  </p>
+                  <p className="text-xs leading-relaxed text-[#8f96a3]">
+                    Transferencia de fuerza del bloque superior hacia la fase de
+                    agarre y tracción subacuática. Enfoque en rotadores externos
+                    y estabilidad del serrato anterior.
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between rounded-xl border border-white/5 bg-[#181c24] px-4 py-3 text-xs">
+                  <div className="flex items-center gap-2 text-[#e6e7ee]">
+                    <Calendar className="size-4 text-[#c7b59d]" />
+                    <span>Inicio bloque específico: Enero 2027</span>
+                  </div>
+                  <span className="font-mono text-[11px] text-[#7fa088]">
+                    Bocagrande Open Water
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-3 border-t border-white/5 text-xs">
+                <span className="font-mono text-[#8f96a3]">
+                  • Test CSS proyectado: 1:34/100m en piscina 50m
+                </span>
+                <Link
+                  href="/zones"
+                  className="font-medium text-[#c7b59d] hover:underline"
+                >
+                  Ver zonas de natación →
+                </Link>
+              </div>
+            </div>
+          </article>
+        )}
+      </div>
+
+      {/* Módulo inferior: Planificación Macrociclo — Distribución de Volumen Semanal & Dinámica TSB */}
+      <section className="rounded-2xl border border-white/5 bg-[#13161d] p-6 sm:p-8 space-y-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[#8f96a3]">
+              PLANIFICACIÓN MACROCICLO
+            </p>
+            <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#e6e7ee]">
+              Distribución de Volumen Semanal &amp; Dinámica TSB
+            </h2>
+            <p className="text-xs text-[#8f96a3]">
+              Relación de carga fisiológica, volumen de absorción aeróbica y
+              frescura sistémica.
+            </p>
+          </div>
+
+          <Link
+            href="/zones"
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#c7b59d] px-4 font-sans text-xs font-semibold text-[#0c0e13] transition-colors hover:bg-[#d6c6b0]"
+          >
+            <SlidersHorizontal className="size-3.5" />
+            <span>Configurar Zonas de Potencia y Ritmo</span>
+          </Link>
+        </div>
+
+        <div className="grid gap-5 lg:grid-cols-12">
+          {/* Ratio de volumen aeróbico */}
+          <div className="lg:col-span-7 rounded-xl border border-white/5 bg-[#181c24] p-5 flex flex-col justify-between space-y-5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8f96a3]">
+                RATIO DE VOLUMEN AERÓBICO
+              </span>
+              <span className="font-mono font-semibold text-[#e6e7ee] tabular-nums">
+                {volumeDistribution.totalHoursLabel} registradas
+              </span>
+            </div>
+
+            {/* Barra horizontal segmentada */}
+            <div className="flex h-3.5 w-full overflow-hidden rounded-full bg-white/5 gap-0.5">
+              <div
+                className="h-full bg-[#c7b59d] transition-all duration-500"
+                style={{ width: `${volumeDistribution.bikePct}%` }}
+                title={`Ciclismo ${volumeDistribution.bikePct}%`}
+              />
+              <div
+                className="h-full bg-[#7fa088] transition-all duration-500"
+                style={{ width: `${volumeDistribution.runPct}%` }}
+                title={`Carrera ${volumeDistribution.runPct}%`}
+              />
+              <div
+                className="h-full bg-[#e6c7b2] transition-all duration-500"
+                style={{ width: `${volumeDistribution.swimPct}%` }}
+                title={`Natación / Prehab ${volumeDistribution.swimPct}%`}
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 pt-1">
+              <div className="space-y-1">
+                <div className="flex items-center gap-1.5 text-xs text-[#8f96a3]">
+                  <span className="size-2 rounded-full bg-[#c7b59d]" />
+                  <span>Ciclismo</span>
+                </div>
+                <p className="font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
+                  {volumeDistribution.bikePct}%
+                </p>
+                <p className="font-mono text-[11px] text-[#8f96a3]">
+                  {volumeDistribution.bikeHoursLabel} · Ruta
+                </p>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center gap-1.5 text-xs text-[#8f96a3]">
+                  <span className="size-2 rounded-full bg-[#7fa088]" />
+                  <span>Carrera</span>
+                </div>
+                <p className="font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
+                  {volumeDistribution.runPct}%
+                </p>
+                <p className="font-mono text-[11px] text-[#8f96a3]">
+                  {volumeDistribution.runHoursLabel} · Pista &amp; Asfalto
+                </p>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center gap-1.5 text-xs text-[#8f96a3]">
+                  <span className="size-2 rounded-full bg-[#e6c7b2]" />
+                  <span>Natación / Prehab</span>
+                </div>
+                <p className="font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
+                  {volumeDistribution.swimPct}%
+                </p>
+                <p className="font-mono text-[11px] text-[#8f96a3]">
+                  {volumeDistribution.swimHoursLabel} · Agua &amp; Escápula
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Tarjeta derecha: Training Stress Balance (TSB) */}
+          <div className="lg:col-span-5 rounded-xl border border-white/5 bg-[#181c24] p-5 flex flex-col justify-between space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8f96a3]">
+                  TRAINING STRESS BALANCE (TSB)
+                </p>
+                <p className="mt-1 font-display text-2xl font-semibold text-[#e6e7ee] tabular-nums">
+                  {tsbFormatted}{" "}
+                  <span className="text-sm font-normal text-[#8f96a3]">pts</span>
+                </p>
+              </div>
+              <span className="rounded-md border border-[#7fa088]/25 bg-[#7fa088]/10 px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7fa088]">
+                ASIMILACIÓN CONTROLADA
+              </span>
+            </div>
+
+            <div className="h-24 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={tsbSeries}>
+                  <defs>
+                    <linearGradient id="tsbMintGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#7fa088" stopOpacity={0.35} />
+                      <stop offset="100%" stopColor="#7fa088" stopOpacity={0.0} />
+                    </linearGradient>
+                  </defs>
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fill: "#8f96a3", fontSize: 10 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "#0c0e13",
+                      borderColor: "rgba(255,255,255,0.08)",
+                      borderRadius: "0.75rem",
+                      fontSize: "12px",
+                      color: "#e6e7ee",
+                    }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="tsb"
+                    stroke="#7fa088"
+                    strokeWidth={2}
+                    fill="url(#tsbMintGrad)"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+
+            <p className="text-[11px] leading-relaxed text-[#8f96a3]">
+              Capacidad neuromuscular preservada para sostener la progresión de
+              volumen sin sobrecarga del tracto iliotibial ni tobillo.
+            </p>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

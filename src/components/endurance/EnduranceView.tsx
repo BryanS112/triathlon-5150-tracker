@@ -2,6 +2,10 @@
 
 import { ImportActivity } from "@/components/endurance/ImportActivity";
 import { SyncStravaButton } from "@/components/integrations/SyncStravaButton";
+import {
+  EnduranceEditorialShowcase,
+  type TsbPoint,
+} from "@/components/endurance/EnduranceEditorialShowcase";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -40,6 +44,7 @@ import type {
   BikeType,
   PlannedSession,
   SwimEnvironment,
+  TrainingPhase,
 } from "@/types/database";
 
 const ENDURANCE_TABS: EnduranceDiscipline[] = ["run", "bike", "swim", "brick"];
@@ -76,6 +81,19 @@ interface EnduranceViewProps {
   initialTodayISO: string;
   stravaConfigured?: boolean;
   stravaConnected?: boolean;
+  activePhase?: TrainingPhase | null;
+  tsbValue?: number;
+  tsbSeries?: TsbPoint[];
+  weekRunKm?: number;
+  volumeDistribution?: {
+    totalHoursLabel: string;
+    bikePct: number;
+    bikeHoursLabel: string;
+    runPct: number;
+    runHoursLabel: string;
+    swimPct: number;
+    swimHoursLabel: string;
+  };
 }
 
 export function EnduranceView({
@@ -84,6 +102,19 @@ export function EnduranceView({
   initialTodayISO,
   stravaConfigured = false,
   stravaConnected = false,
+  activePhase = null,
+  tsbValue = 4,
+  tsbSeries = [],
+  weekRunKm = 0,
+  volumeDistribution = {
+    totalHoursLabel: "0h 00m",
+    bikePct: 48,
+    bikeHoursLabel: "0h 00m",
+    runPct: 32,
+    runHoursLabel: "0h 00m",
+    swimPct: 20,
+    swimHoursLabel: "0h 00m",
+  },
 }: EnduranceViewProps) {
   const router = useRouter();
 
@@ -368,17 +399,27 @@ export function EnduranceView({
   }, [history, historyFilter]);
 
   return (
-    <div className="space-y-6">
-      {/* Encabezado */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-4">
+    <div className="space-y-8">
+      <EnduranceEditorialShowcase
+        activities={history}
+        activePhase={activePhase}
+        tsbValue={tsbValue}
+        tsbSeries={tsbSeries}
+        weekRunKm={weekRunKm}
+        volumeDistribution={volumeDistribution}
+        onSelectDiscipline={(d) => setDiscipline(d)}
+      />
+
+      {/* Encabezado de registro e integraciones */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-t border-white/5 pt-8 pb-2">
         <div className="flex items-center gap-3">
           <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/12 text-primary">
             <Activity className="size-5" />
           </div>
           <div>
-            <h1 className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-foreground">
-              Resistencia
-            </h1>
+            <h2 className="font-display text-lg sm:text-xl font-semibold tracking-tight text-foreground">
+              Registro Manual, Importación FIT/GPX &amp; Historial
+            </h2>
             <p className="text-xs sm:text-sm text-muted-foreground">
               Carrera, Ciclismo, Natación y Bricks · Cálculo automático de ritmo y carga
             </p>

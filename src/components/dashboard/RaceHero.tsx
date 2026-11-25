@@ -1,92 +1,85 @@
 import Link from "next/link";
-import { Flag, Flame } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
 import type { TrainingPhase } from "@/types/database";
+import { cn } from "@/lib/utils";
 
-export interface RaceHeroProps {
+interface RaceHeroProps {
+  greeting: string;
+  firstName: string;
+  todayLongLabel: string;
   raceName: string;
-  raceDateLabel: string;
   daysLeft: number;
-  progressPct: number;
   activePhase: TrainingPhase | null;
-  phasesCount: number;
+  recoveryScore: number;
+  recoverySubtitle: string;
+  recoveryOptimal: boolean;
 }
 
 export function RaceHero({
+  greeting,
+  firstName,
+  todayLongLabel,
   raceName,
-  raceDateLabel,
   daysLeft,
-  progressPct,
   activePhase,
-  phasesCount,
+  recoveryScore,
+  recoverySubtitle,
+  recoveryOptimal,
 }: RaceHeroProps) {
-  const safeDays = Math.max(0, daysLeft);
-  const weeks = Math.floor(safeDays / 7);
-  const remDays = safeDays % 7;
+  const phaseLabel = activePhase ? activePhase.name : "Fase Base";
+  const eyebrowText = activePhase
+    ? `MICROCICLO · ${activePhase.name.toUpperCase()}`
+    : "MICROCICLO · SEMANA DE CARGA";
 
   return (
-    <Card className="p-4 sm:p-5">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-4">
-          <div className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-champagne/25 bg-champagne/12 text-champagne">
-            <Flame className="size-6" />
-          </div>
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              {raceName} · <span className="tabular-nums">{raceDateLabel}</span>
-            </p>
-            <p className="mt-1 flex items-baseline gap-2">
-              <span className="font-display text-4xl font-semibold leading-none tracking-tight tabular-nums text-foreground">
-                {safeDays}
-              </span>
-              <span className="text-sm font-medium text-muted-foreground">
-                {safeDays === 1 ? "día" : "días"}
-              </span>
-              <span className="text-xs text-muted-foreground tabular-nums">
-                ({weeks} sem {remDays} d)
-              </span>
-            </p>
-          </div>
+    <section className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+      {/* Izquierda: Saludo editorial y contexto de fase */}
+      <div className="space-y-2">
+        <div className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#c7b59d]">
+          <span className="size-1.5 rounded-full bg-[#c7b59d]" />
+          <span>{eyebrowText}</span>
         </div>
 
-        <div className="sm:w-72 space-y-2.5">
-          {activePhase ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="accent" className="gap-1 text-[11px]">
-                <Flag className="size-3" />
-                Etapa {activePhase.phase_order}/{phasesCount}
-              </Badge>
-              <span className="font-display text-sm font-semibold text-foreground">
-                {activePhase.name}
-              </span>
-            </div>
-          ) : (
-            <Link
-              href="/calendar"
-              className="text-xs font-medium text-primary hover:underline"
-            >
-              Cargar las etapas del 5150 en el Calendario →
-            </Link>
-          )}
-          <div>
-            <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-              <span className="font-semibold uppercase tracking-[0.16em]">
-                Progreso de preparación
-              </span>
-              <span className="font-semibold tabular-nums text-foreground">
-                {progressPct}%
-              </span>
-            </div>
-            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full rounded-full bg-champagne transition-all"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
+        <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#e6e7ee] leading-tight">
+          {greeting}, {firstName}
+        </h1>
+
+        <p className="text-sm text-[#8f96a3]">
+          {todayLongLabel} · {raceName} ({phaseLabel} ·{" "}
+          <span className="font-mono text-[#c7b59d]">
+            T-{Math.max(0, daysLeft)}d
+          </span>
+          )
+        </p>
+      </div>
+
+      {/* Derecha: Tarjeta Estado Fisiológico */}
+      <Link
+        href="/wellness"
+        className="group flex items-center justify-between gap-5 rounded-xl border border-white/5 bg-[#13161d] px-5 py-3.5 transition-colors hover:border-[#c7b59d]/30 lg:min-w-[260px]"
+      >
+        <div className="space-y-1">
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[#8f96a3]">
+            ESTADO FISIOLÓGICO
+          </p>
+          <div className="flex items-center gap-2">
+            <span
+              className={cn(
+                "size-2 rounded-full",
+                recoveryOptimal
+                  ? "bg-[#7fa088] shadow-[0_0_8px_rgba(127,160,136,0.75)]"
+                  : "bg-[#c7b59d]"
+              )}
+            />
+            <span className="font-display text-base font-semibold text-[#e6e7ee] tabular-nums">
+              {recoveryScore}%
+            </span>
+            <span className="text-xs text-[#8f96a3]">· {recoverySubtitle}</span>
           </div>
         </div>
-      </div>
-    </Card>
+        <span className="font-mono text-xs text-[#8f96a3] transition-transform group-hover:translate-x-0.5 group-hover:text-[#c7b59d]">
+          →
+        </span>
+      </Link>
+    </section>
   );
 }

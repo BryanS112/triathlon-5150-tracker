@@ -1,7 +1,130 @@
 import * as React from "react";
+import { connection } from "next/server";
+import { sql } from "@/lib/db";
+import { getAuthenticatedUser } from "@/lib/session";
+import {
+  addDays,
+  getStartOfWeek,
+  parseISODate,
+  toISODate,
+} from "@/lib/date-utils";
+import { getTodayISO } from "@/lib/today";
+import { computeRecoverySummary, formatLongDateES } from "@/lib/recovery";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Header } from "@/components/layout/Header";
 import { BottomNav } from "@/components/layout/BottomNav";
+import type { DailyWellness, PlannedSession, Profile } from "@/types/database";
+
+const FALLBACK_RACE_DATE = "2027-09-05";
+
+async function ShellChrome() {
+  await connection();
+
+  const todayISO = getTodayISO();
+  const today = parseISODate(todayISO);
+  const weekStart = getStartOfWeek(today);
+  const weekStartISO = toISODate(weekStart);
+  const weekEndISO = toISODate(addDays(weekStart, 6));
+
+  let profile: Pick<
+    Profile,
+    "full_name" | "target_race_name" | "target_race_date"
+  > | null = null;
+  let latestWellness: DailyWellness | null = null;
+  let weekPlanned: Pick<PlannedSession, "discipline" | "status">[] = [];
+
+  try {
+    const user = await getAuthenticatedUser();
+    if (user) {
+      const [profileRows, wellnessRows, plannedRows] = await Promise.all([
+        sql<
+          Pick<
+            Profile,
+            "full_name" | "target_race_name" | "target_race_date"
+          >[]
+        >`
+          select full_name, target_race_name, target_race_date
+          from public.profiles
+          where id = ${user.id}
+          limit 1
+        `,
+        sql<DailyWellness[]>`
+          select *
+          from public.daily_wellness
+          where user_id = ${user.id}
+          order by log_date desc
+          limit 1
+        `,
+        sql<Pick<PlannedSession, "discipline" | "status">[]>`
+          select discipline, status
+          from public.planned_sessions
+          where user_id = ${user.id}
+            and scheduled_date >= ${weekStartISO}
+            and scheduled_date <= ${weekEndISO}
+        `,
+      ]);
+
+      profile = profileRows[0] ?? null;
+      latestWellness = wellnessRows[0] ?? null;
+      weekPlanned = plannedRows;
+    }
+  } catch (err) {
+    console.error("[layout] Shell telemetry query error:", err);
+  }
+
+  const athleteName = profile?.full_name?.trim() || "Brayan Sandoval";
+  const raceName = (profile?.target_race_name?.trim() || "CARTAGENA 5150").toUpperCase();
+  const raceDateISO = profile?.target_race_date || FALLBACK_RACE_DATE;
+  const daysLeft = Math.max(
+    0,
+    Math.round(
+      (parseISODate(raceDateISO).getTime() - today.getTime()) / 86_400_000
+    )
+  );
+  const raceBadge = `${raceName} · T-${daysLeft}D`;
+
+  const recovery = computeRecoverySummary(latestWellness);
+
+  const activePlanned = weekPlanned.filter(
+    (s) => s.discipline !== "rest" && s.status !== "rescheduled"
+  );
+  const completedCount = activePlanned.filter(
+    (s) => s.status === "completed"
+  ).length;
+  const weeklyLoadPct =
+    activePlanned.length > 0
+      ? Math.round((completedCount / activePlanned.length) * 100)
+      : 0;
+
+  const todayLongLabel = formatLongDateES(todayISO);
+
+  return (
+    <>
+      <Sidebar
+        athleteName={athleteName}
+        athleteSubtitle="Triatlón 5150 · Amateur Elite"
+        raceBadge={raceBadge}
+      />
+      <Header
+        athleteName={athleteName}
+        todayLongLabel={todayLongLabel}
+        recoveryScore={recovery.score}
+        recoveryLabel={recovery.label}
+        recoveryOptimal={recovery.isOptimal}
+        weeklyLoadPct={weeklyLoadPct}
+      />
+    </>
+  );
+}
+
+function ShellChromeFallback() {
+  return (
+    <>
+      <Sidebar />
+      <Header />
+    </>
+  );
+}
 
 export default function AppShellLayout({
   children,
@@ -10,15 +133,13 @@ export default function AppShellLayout({
 }) {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
-      {/* Sidebar fija en escritorio (md:) */}
-      <Sidebar />
-
-      {/* Header compacto superior en móvil */}
-      <Header />
+      <React.Suspense fallback={<ShellChromeFallback />}>
+        <ShellChrome />
+      </React.Suspense>
 
       {/* Contenedor principal con margen lateral en escritorio y espacio inferior en móvil */}
-      <main className="flex-1 md:pl-64 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-10">
-        <div className="mx-auto max-w-[1320px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
+      <main className="flex-1 md:pl-64 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-12">
+        <div className="mx-auto max-w-[1360px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
           {children}
         </div>
       </main>

@@ -3,10 +3,8 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { sql } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/session";
-import { DEFAULT_5150_PHASES } from "@/lib/constants";
 import {
   addDays,
-  formatShortDateES,
   getStartOfWeek,
   parseISODate,
   toISODate,
@@ -14,6 +12,11 @@ import {
 import { getTodayISO } from "@/lib/today";
 import { buildDashboardMetrics } from "@/lib/dashboard-metrics";
 import { calculateTrainingStreak } from "@/lib/streak-calculator";
+import {
+  computeRecoverySummary,
+  formatLongDateES,
+  getGreetingES,
+} from "@/lib/recovery";
 import { RaceHero } from "@/components/dashboard/RaceHero";
 import { TrainingAlerts } from "@/components/dashboard/TrainingAlerts";
 import { computeTrainingAlerts } from "@/lib/training-alerts";
@@ -37,26 +40,22 @@ export const metadata: Metadata = {
   title: "Dashboard",
 };
 
-const FALLBACK_RACE_NAME = "5150 Cartagena";
+const FALLBACK_RACE_NAME = "Cartagena 5150";
 const FALLBACK_RACE_DATE = "2027-09-05";
 
 function DashboardSkeleton() {
   return (
-    <div className="space-y-5 animate-pulse">
-      <div className="h-28 rounded-xl bg-muted/60" />
-      <div className="h-24 rounded-xl bg-muted/50" />
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="h-44 rounded-xl bg-muted/50 lg:col-span-2" />
-        <div className="h-44 rounded-xl bg-muted/50" />
+    <div className="space-y-6 animate-pulse">
+      <div className="h-24 rounded-2xl bg-[#13161d]" />
+      <div className="grid gap-5 lg:grid-cols-12">
+        <div className="h-80 rounded-2xl bg-[#13161d] lg:col-span-8" />
+        <div className="h-80 rounded-2xl bg-[#13161d] lg:col-span-4" />
       </div>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+      <div className="h-24 rounded-2xl bg-[#13161d]" />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {Array.from({ length: 8 }).map((_, i) => (
-          <div key={i} className="h-20 rounded-xl bg-muted/40" />
+          <div key={i} className="h-20 rounded-xl bg-[#13161d]" />
         ))}
-      </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="h-72 rounded-xl bg-muted/50" />
-        <div className="h-72 rounded-xl bg-muted/50" />
       </div>
     </div>
   );
@@ -67,6 +66,7 @@ async function DashboardContent() {
 
   const todayISO = getTodayISO();
   const today = parseISODate(todayISO);
+  const tomorrowISO = toISODate(addDays(today, 1));
   const weekStart = getStartOfWeek(today);
   const weekStartISO = toISODate(weekStart);
   const upcomingDays = [1, 2, 3].map((n) => toISODate(addDays(today, n)));
@@ -77,8 +77,10 @@ async function DashboardContent() {
   // 90 días hacia atrás para el motor de racha y las gráficas de 28/42 días
   const historyFromISO = toISODate(addDays(today, -89));
 
-  let profile: Pick<Profile, "target_race_name" | "target_race_date"> | null =
-    null;
+  let profile: Pick<
+    Profile,
+    "full_name" | "target_race_name" | "target_race_date"
+  > | null = null;
   let phases: TrainingPhase[] = [];
   let activities: CompletedActivity[] = [];
   let planned: PlannedSession[] = [];
@@ -90,8 +92,13 @@ async function DashboardContent() {
     if (user) {
       const [profileRows, phasesRows, activitiesRows, plannedRows, wellnessRows] =
         await Promise.all([
-          sql<Pick<Profile, "target_race_name" | "target_race_date">[]>`
-            select target_race_name, target_race_date
+          sql<
+            Pick<
+              Profile,
+              "full_name" | "target_race_name" | "target_race_date"
+            >[]
+          >`
+            select full_name, target_race_name, target_race_date
             from public.profiles
             where id = ${user.id}
             limit 1
@@ -137,33 +144,19 @@ async function DashboardContent() {
     console.error("[dashboard] PostgreSQL query error:", err);
   }
 
-  // Hero: cuenta regresiva y progreso
+  const fullName = profile?.full_name?.trim() || "Brayan Sandoval";
+  const firstName = fullName.split(/\s+/)[0] || "Brayan";
   const raceName = profile?.target_race_name || FALLBACK_RACE_NAME;
   const raceDateISO = profile?.target_race_date || FALLBACK_RACE_DATE;
-  const msPerDay = 86_400_000;
   const daysLeft = Math.round(
-    (parseISODate(raceDateISO).getTime() - today.getTime()) / msPerDay
-  );
-
-  const startISO = phases[0]?.start_date ?? DEFAULT_5150_PHASES[0].start_date;
-  const totalDays = Math.max(
-    1,
-    Math.round(
-      (parseISODate(raceDateISO).getTime() - parseISODate(startISO).getTime()) /
-        msPerDay
-    )
-  );
-  const elapsedDays = Math.round(
-    (today.getTime() - parseISODate(startISO).getTime()) / msPerDay
-  );
-  const progressPct = Math.max(
-    0,
-    Math.min(100, Math.round((elapsedDays / totalDays) * 100))
+    (parseISODate(raceDateISO).getTime() - today.getTime()) / 86_400_000
   );
 
   const activePhase =
     phases.find((p) => p.start_date <= todayISO && p.end_date >= todayISO) ??
     null;
+
+  const recovery = computeRecoverySummary(latestWellness);
 
   const weekEndISO = toISODate(addDays(weekStart, 6));
   const metrics = buildDashboardMetrics(
@@ -182,19 +175,37 @@ async function DashboardContent() {
   });
 
   const todaySessions = planned.filter((p) => p.scheduled_date === todayISO);
+  const tomorrowSessions = planned.filter(
+    (p) => p.scheduled_date === tomorrowISO && p.status !== "rescheduled"
+  );
   const upcoming = planned.filter(
     (p) => upcomingDays.includes(p.scheduled_date) && p.status !== "completed"
   );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <RaceHero
+        greeting={getGreetingES()}
+        firstName={firstName}
+        todayLongLabel={formatLongDateES(todayISO)}
         raceName={raceName}
-        raceDateLabel={formatShortDateES(raceDateISO)}
         daysLeft={daysLeft}
-        progressPct={progressPct}
         activePhase={activePhase}
-        phasesCount={phases.length}
+        recoveryScore={recovery.score}
+        recoverySubtitle={recovery.subtitle}
+        recoveryOptimal={recovery.isOptimal}
+      />
+
+      <TodayBlock
+        todaySessions={todaySessions}
+        tomorrowSessions={tomorrowSessions}
+        tomorrowISO={tomorrowISO}
+        latestWellness={latestWellness}
+        todayISO={todayISO}
+      />
+
+      <TrainingAlerts
+        result={computeTrainingAlerts(activities, recentWellness, todayISO)}
       />
 
       <StreakBadge
@@ -205,16 +216,6 @@ async function DashboardContent() {
         weeklyPercentage={streak.weeklyPercentage}
         completedDaysThisWeek={streak.completedDaysThisWeek}
         scheduledDaysThisWeek={streak.scheduledDaysThisWeek}
-      />
-
-      <TrainingAlerts
-        result={computeTrainingAlerts(activities, recentWellness, todayISO)}
-      />
-
-      <TodayBlock
-        todaySessions={todaySessions}
-        latestWellness={latestWellness}
-        todayISO={todayISO}
       />
 
       <WeekKpis kpis={metrics.week} />

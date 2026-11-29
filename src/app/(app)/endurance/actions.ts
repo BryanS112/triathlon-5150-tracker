@@ -29,12 +29,15 @@ export interface LogEndurancePayload {
   discipline: EnduranceDiscipline;
   title: string;
   duration_min: number;
+  duration_sec?: number | null;
   distance_km: number | null;
   elevation_gain_m: number | null;
   avg_speed_kmh?: number | null;
   avg_cadence: number | null;
   avg_hr: number | null;
   max_hr: number | null;
+  calories_kcal?: number | null;
+  resistance_level?: string | null;
   bike_type: BikeType | null;
   swim_environment: SwimEnvironment | null;
   rpe: number | null;
@@ -57,6 +60,20 @@ const VALID_DISCIPLINES: EnduranceDiscipline[] = [
 ];
 const VALID_BIKE_TYPES: BikeType[] = ["mtb", "stationary", "road"];
 const VALID_SWIM_ENVS: SwimEnvironment[] = ["pool", "open_water"];
+
+let evolutionColumnsEnsured = false;
+
+async function ensureEvolutionProColumns(): Promise<void> {
+  if (evolutionColumnsEnsured) return;
+  await sql`
+    alter table public.completed_activities
+      add column if not exists duration_sec integer check (duration_sec between 0 and 59),
+      add column if not exists avg_speed_kmh numeric(5,2),
+      add column if not exists calories_kcal integer check (calories_kcal >= 0),
+      add column if not exists resistance_level text
+  `;
+  evolutionColumnsEnsured = true;
+}
 
 function computePaceSecPerKm(
   durationMin: number,
@@ -117,6 +134,18 @@ export async function logEnduranceActivity(
     };
   }
 
+  let durationSec: number | null = null;
+  if (payload.duration_sec !== null && payload.duration_sec !== undefined) {
+    const parsedSec = Math.round(Number(payload.duration_sec));
+    if (Number.isNaN(parsedSec) || parsedSec < 0 || parsedSec > 59) {
+      return {
+        ok: false,
+        error: "Los segundos adicionales deben estar entre 0 y 59.",
+      };
+    }
+    durationSec = parsedSec;
+  }
+
   let rpe: number | null = null;
   if (payload.rpe !== null && payload.rpe !== undefined) {
     const parsed = Math.round(Number(payload.rpe));
@@ -131,6 +160,10 @@ export async function logEnduranceActivity(
   const avgCadence = toOptionalPositiveInt(payload.avg_cadence);
   const avgHr = toOptionalPositiveInt(payload.avg_hr);
   const maxHr = toOptionalPositiveInt(payload.max_hr);
+  const caloriesKcal = toOptionalPositiveInt(payload.calories_kcal);
+  const resistanceLevel = payload.resistance_level?.trim()
+    ? payload.resistance_level.trim().slice(0, 120)
+    : null;
 
   const bikeType =
     payload.discipline === "bike" &&
@@ -146,9 +179,12 @@ export async function logEnduranceActivity(
       ? payload.swim_environment
       : null;
 
+  const effectiveMinutesForRate =
+    durationMin + (durationSec !== null ? durationSec / 60 : 0);
+
   const avgPaceSecKm =
     payload.discipline === "run" || payload.discipline === "swim"
-      ? computePaceSecPerKm(durationMin, distanceKm)
+      ? computePaceSecPerKm(effectiveMinutesForRate, distanceKm)
       : null;
 
   const manualSpeedKmh =
@@ -161,10 +197,12 @@ export async function logEnduranceActivity(
 
   const avgSpeedKmh =
     payload.discipline === "bike"
-      ? manualSpeedKmh ?? computeSpeedKmh(durationMin, distanceKm)
+      ? manualSpeedKmh ?? computeSpeedKmh(effectiveMinutesForRate, distanceKm)
       : null;
 
   try {
+    await ensureEvolutionProColumns();
+
     const parentRows = await sql<CompletedActivity[]>`
       insert into public.completed_activities (
         user_id,
@@ -174,6 +212,7 @@ export async function logEnduranceActivity(
         source,
         title,
         duration_min,
+        duration_sec,
         distance_km,
         elevation_gain_m,
         avg_pace_sec_km,
@@ -181,6 +220,8 @@ export async function logEnduranceActivity(
         avg_cadence,
         avg_hr,
         max_hr,
+        calories_kcal,
+        resistance_level,
         bike_type,
         swim_environment,
         rpe,
@@ -194,6 +235,7 @@ export async function logEnduranceActivity(
         'manual',
         ${title},
         ${durationMin},
+        ${durationSec},
         ${distanceKm},
         ${elevationGainM},
         ${avgPaceSecKm},
@@ -201,6 +243,8 @@ export async function logEnduranceActivity(
         ${avgCadence},
         ${avgHr},
         ${maxHr},
+        ${caloriesKcal},
+        ${resistanceLevel},
         ${bikeType},
         ${swimEnvironment},
         ${rpe},

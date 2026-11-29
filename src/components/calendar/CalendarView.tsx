@@ -53,6 +53,7 @@ import { CalendarDayColumn } from "@/components/calendar/CalendarDayColumn";
 import { ImportPlanModal } from "@/components/calendar/ImportPlanModal";
 import { SessionCard } from "@/components/calendar/SessionCard";
 import { SessionModal } from "@/components/calendar/SessionModal";
+import { CompleteWorkoutModal } from "@/components/workout/CompleteWorkoutModal";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -104,6 +105,9 @@ export function CalendarView({
   const [phases, setPhases] = React.useState<TrainingPhase[]>(initialPhases);
   const [sessions, setSessions] =
     React.useState<PlannedSession[]>(initialSessions);
+  const [localActivities, setLocalActivities] = React.useState(
+    completedActivities
+  );
 
   const [viewMode, setViewMode] = React.useState<ViewMode>("week");
   const [anchorDate, setAnchorDate] = React.useState<Date>(() =>
@@ -115,10 +119,12 @@ export function CalendarView({
     Discipline | "all"
   >("all");
 
-  // Modal de creación / edición
+  // Modal de creación / edición / completar sesión
   const [modalOpen, setModalOpen] = React.useState(false);
   const [importOpen, setImportOpen] = React.useState(false);
   const [editingSession, setEditingSession] =
+    React.useState<PlannedSession | null>(null);
+  const [completingSession, setCompletingSession] =
     React.useState<PlannedSession | null>(null);
   const [modalDefaultDate, setModalDefaultDate] =
     React.useState<string>(initialTodayISO);
@@ -292,8 +298,20 @@ export function CalendarView({
     }
   };
 
+  const openCompleteModal = (session: PlannedSession) => {
+    setFeedbackError(null);
+    setCompletingSession(session);
+  };
+
   const handleQuickStatus = async (id: string, status: SessionStatus) => {
     setFeedbackError(null);
+    if (status === "completed") {
+      const target = sessions.find((item) => item.id === id);
+      if (target) {
+        setCompletingSession(target);
+        return;
+      }
+    }
     const res = await updateSessionStatus(id, status);
     if (!res.ok) {
       setFeedbackError(res.error);
@@ -329,11 +347,11 @@ export function CalendarView({
     () =>
       calculateTrainingStreak({
         plannedSessions: sessions,
-        completedActivities,
+        completedActivities: localActivities,
         todayISO: initialTodayISO,
         weekStartISO: toISODate(weekDays[0]),
       }),
-    [sessions, completedActivities, initialTodayISO, weekDays]
+    [sessions, localActivities, initialTodayISO, weekDays]
   );
 
   // Mapa rápido de sesiones totales (sin filtro de disciplina) y actividades por fecha para estado diario
@@ -352,13 +370,13 @@ export function CalendarView({
       string,
       Array<Pick<CompletedActivity, "id" | "activity_date" | "planned_session_id">>
     >();
-    for (const a of completedActivities) {
+    for (const a of localActivities) {
       const list = map.get(a.activity_date) ?? [];
       list.push(a);
       map.set(a.activity_date, list);
     }
     return map;
-  }, [completedActivities]);
+  }, [localActivities]);
 
   const displayStreak = streak ?? initialStreak;
 
@@ -674,6 +692,7 @@ export function CalendarView({
                 sessions={daySessions}
                 onCreateSession={openCreateModal}
                 onEditSession={openEditModal}
+                onCompleteSession={openCompleteModal}
                 onQuickStatus={handleQuickStatus}
                 onDeleteSession={handleDeleteSession}
               />
@@ -838,6 +857,7 @@ export function CalendarView({
                     key={session.id}
                     session={session}
                     onEdit={openEditModal}
+                    onComplete={openCompleteModal}
                     onQuickStatus={handleQuickStatus}
                     onDelete={handleDeleteSession}
                   />
@@ -872,6 +892,34 @@ export function CalendarView({
           defaultDate={modalDefaultDate}
           onSubmit={handleSaveSession}
           onDelete={handleDeleteSession}
+        />
+      )}
+
+      {/* Modal de registro real en completed_activities al marcar sesión como completada */}
+      {completingSession && (
+        <CompleteWorkoutModal
+          key={completingSession.id}
+          session={completingSession}
+          onClose={() => setCompletingSession(null)}
+          onCompleted={(createdActivity) => {
+            setSessions((prev) =>
+              prev.map((item) =>
+                item.id === completingSession.id
+                  ? { ...item, status: "completed" }
+                  : item
+              )
+            );
+            if (createdActivity) {
+              setLocalActivities((prev) => [
+                {
+                  id: createdActivity.id,
+                  activity_date: createdActivity.activity_date,
+                  planned_session_id: createdActivity.planned_session_id,
+                },
+                ...prev,
+              ]);
+            }
+          }}
         />
       )}
     </div>

@@ -17,6 +17,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { cn } from "@/lib/utils";
 import type {
   BikeType,
+  CompletedActivity,
   PlannedSession,
   SwimEnvironment,
 } from "@/types/database";
@@ -28,7 +29,7 @@ export interface CompleteWorkoutModalProps {
    */
   session: PlannedSession;
   onClose: () => void;
-  onCompleted?: () => void;
+  onCompleted?: (activity?: CompletedActivity) => void;
 }
 
 const RPE_DESCRIPTIONS: Record<number, string> = {
@@ -45,9 +46,9 @@ const RPE_DESCRIPTIONS: Record<number, string> = {
 };
 
 const BIKE_TYPE_OPTIONS: Array<{ value: BikeType; label: string }> = [
+  { value: "stationary", label: "Estática / Evolution Pro" },
   { value: "road", label: "Ruta" },
   { value: "mtb", label: "MTB" },
-  { value: "stationary", label: "Estática / Rodillo" },
 ];
 
 const SWIM_ENV_OPTIONS: Array<{ value: SwimEnvironment; label: string }> = [
@@ -117,10 +118,8 @@ export function CompleteWorkoutModal({
       : 0;
   const totalMinutesFloat =
     (Number.isFinite(parsedMin) ? parsedMin : 0) + parsedSec / 60;
-  const parsedDuration = Math.max(
-    Number.isInteger(parsedMin) && parsedMin > 0 ? parsedMin : 0,
-    Math.round(totalMinutesFloat)
-  );
+  const parsedDuration =
+    Number.isInteger(parsedMin) && parsedMin > 0 ? parsedMin : 0;
 
   const autoBikeSpeed = React.useMemo(() => {
     if (!isBike) return null;
@@ -188,26 +187,24 @@ export function CompleteWorkoutModal({
         isBike && avgSpeedKmh.trim() !== "" && !Number.isNaN(Number(avgSpeedKmh))
           ? Math.round(Number(avgSpeedKmh) * 100) / 100
           : null;
-
-      const extraBikeTags: string[] = [];
-      if (isBike && parsedSec > 0) {
-        extraBikeTags.push(
-          `TIME ${parsedMin}:${String(parsedSec).padStart(2, "0")}`
-        );
-      }
-      if (isBike && caloriesKcal.trim() !== "") {
-        extraBikeTags.push(`CAL ${Math.round(Number(caloriesKcal))} kcal`);
-      }
-      if (isBike && resistanceLevel.trim() !== "") {
-        extraBikeTags.push(`Resistencia: ${resistanceLevel.trim()}`);
-      }
-      if (isBike && powerWatts.trim() !== "") {
-        extraBikeTags.push(`Potencia: ${Math.round(Number(powerWatts))} W`);
-      }
+      const parsedDurationSec =
+        isBike && durationSec.trim() !== "" ? parsedSec : null;
+      const parsedCalories =
+        isBike &&
+        caloriesKcal.trim() !== "" &&
+        !Number.isNaN(Number(caloriesKcal))
+          ? Math.round(Number(caloriesKcal))
+          : null;
+      const parsedResistance =
+        isBike && resistanceLevel.trim() !== ""
+          ? resistanceLevel.trim()
+          : null;
 
       const mergedNotes = [
         notes.trim(),
-        extraBikeTags.length > 0 ? `[${extraBikeTags.join(" · ")}]` : "",
+        isBike && powerWatts.trim() !== ""
+          ? `[Potencia: ${Math.round(Number(powerWatts))} W]`
+          : "",
       ]
         .filter(Boolean)
         .join("\n");
@@ -219,12 +216,15 @@ export function CompleteWorkoutModal({
         discipline: session.discipline as EnduranceDiscipline,
         title: session.title,
         duration_min: parsedDuration,
+        duration_sec: parsedDurationSec,
         distance_km: distanceKm,
         elevation_gain_m: null,
         avg_speed_kmh: parsedSpeed,
         avg_cadence: parsedCadence,
         avg_hr: parsedHr,
         max_hr: null,
+        calories_kcal: parsedCalories,
+        resistance_level: parsedResistance,
         bike_type:
           session.discipline === "bike" && bikeType ? bikeType : null,
         swim_environment:
@@ -239,7 +239,7 @@ export function CompleteWorkoutModal({
         return;
       }
 
-      onCompleted?.();
+      onCompleted?.(res.data);
       router.refresh();
       onClose();
     } finally {

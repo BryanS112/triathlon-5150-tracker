@@ -45,13 +45,14 @@ import type {
   PlannedSession,
   SwimEnvironment,
   TrainingPhase,
+  TrainingZone,
 } from "@/types/database";
 
 const ENDURANCE_TABS: EnduranceDiscipline[] = ["run", "bike", "swim", "brick"];
 
 const BIKE_TYPE_LABELS: Record<BikeType, string> = {
   mtb: "MTB",
-  stationary: "Estática / Rodillo",
+  stationary: "Estática / Evolution Pro",
   road: "Ruta",
 };
 
@@ -82,7 +83,8 @@ interface EnduranceViewProps {
   stravaConfigured?: boolean;
   stravaConnected?: boolean;
   activePhase?: TrainingPhase | null;
-  tsbValue?: number;
+  trainingZones?: TrainingZone[];
+  tsbValue?: number | null;
   tsbSeries?: TsbPoint[];
   weekRunKm?: number;
   volumeDistribution?: {
@@ -103,16 +105,17 @@ export function EnduranceView({
   stravaConfigured = false,
   stravaConnected = false,
   activePhase = null,
-  tsbValue = 4,
+  trainingZones = [],
+  tsbValue = null,
   tsbSeries = [],
   weekRunKm = 0,
   volumeDistribution = {
     totalHoursLabel: "0h 00m",
-    bikePct: 48,
+    bikePct: 0,
     bikeHoursLabel: "0h 00m",
-    runPct: 32,
+    runPct: 0,
     runHoursLabel: "0h 00m",
-    swimPct: 20,
+    swimPct: 0,
     swimHoursLabel: "0h 00m",
   },
 }: EnduranceViewProps) {
@@ -333,11 +336,9 @@ export function EnduranceView({
       const parsedSecInt =
         discipline === "bike" && durationSec.trim() !== ""
           ? Math.min(59, Math.max(0, Number.parseInt(durationSec, 10) || 0))
-          : 0;
+          : null;
       const finalDurationMin =
-        discipline === "bike" && parsedSecInt > 0
-          ? Math.max(1, Math.round(parsedMinInt + parsedSecInt / 60))
-          : effectiveDurationMin;
+        discipline === "bike" ? Math.max(1, parsedMinInt) : effectiveDurationMin;
 
       const manualSpeed =
         discipline === "bike" &&
@@ -346,25 +347,23 @@ export function EnduranceView({
           ? Math.round(Number.parseFloat(avgSpeedKmh) * 100) / 100
           : null;
 
-      const extraBikeTags: string[] = [];
-      if (discipline === "bike" && parsedSecInt > 0) {
-        extraBikeTags.push(
-          `TIME ${parsedMinInt}:${String(parsedSecInt).padStart(2, "0")}`
-        );
-      }
-      if (discipline === "bike" && caloriesKcal.trim() !== "") {
-        extraBikeTags.push(`CAL ${Math.round(Number(caloriesKcal))} kcal`);
-      }
-      if (discipline === "bike" && resistanceLevel.trim() !== "") {
-        extraBikeTags.push(`Resistencia: ${resistanceLevel.trim()}`);
-      }
-      if (discipline === "bike" && powerWatts.trim() !== "") {
-        extraBikeTags.push(`Potencia: ${Math.round(Number(powerWatts))} W`);
-      }
+      const parsedCalories =
+        discipline === "bike" &&
+        caloriesKcal.trim() !== "" &&
+        !Number.isNaN(Number(caloriesKcal))
+          ? Math.round(Number(caloriesKcal))
+          : null;
+
+      const parsedResistance =
+        discipline === "bike" && resistanceLevel.trim() !== ""
+          ? resistanceLevel.trim()
+          : null;
 
       const mergedNotes = [
         notes.trim(),
-        extraBikeTags.length > 0 ? `[${extraBikeTags.join(" · ")}]` : "",
+        discipline === "bike" && powerWatts.trim() !== ""
+          ? `[Potencia: ${Math.round(Number(powerWatts))} W]`
+          : "",
       ]
         .filter(Boolean)
         .join("\n");
@@ -374,6 +373,7 @@ export function EnduranceView({
         discipline,
         title: finalTitle,
         duration_min: finalDurationMin,
+        duration_sec: parsedSecInt,
         distance_km: effectiveDistanceKm,
         elevation_gain_m:
           elevationGainM.trim() !== ""
@@ -384,6 +384,8 @@ export function EnduranceView({
           avgCadence.trim() !== "" ? Number.parseInt(avgCadence, 10) : null,
         avg_hr: avgHr.trim() !== "" ? Number.parseInt(avgHr, 10) : null,
         max_hr: maxHr.trim() !== "" ? Number.parseInt(maxHr, 10) : null,
+        calories_kcal: parsedCalories,
+        resistance_level: parsedResistance,
         bike_type: discipline === "bike" ? bikeType : null,
         swim_environment: discipline === "swim" ? swimEnvironment : null,
         rpe: rpeVal,
@@ -454,12 +456,19 @@ export function EnduranceView({
       <EnduranceEditorialShowcase
         activities={history}
         activePhase={activePhase}
+        trainingZones={trainingZones}
         tsbValue={tsbValue}
         tsbSeries={tsbSeries}
         weekRunKm={weekRunKm}
         volumeDistribution={volumeDistribution}
         plannedBikeSession={
           plannedOptions.find((s) => s.discipline === "bike") ?? null
+        }
+        plannedRunSession={
+          plannedOptions.find((s) => s.discipline === "run") ?? null
+        }
+        plannedSwimSession={
+          plannedOptions.find((s) => s.discipline === "swim") ?? null
         }
         onSelectDiscipline={(d) => setDiscipline(d)}
       />
@@ -1313,11 +1322,13 @@ export function EnduranceView({
                   </div>
 
                   {/* Métricas */}
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground tabular-nums">
                     <span className="inline-flex items-center gap-1">
                       <Clock className="size-3.5" />
                       <strong className="text-foreground">
-                        {act.duration_min}
+                        {act.duration_sec != null && act.duration_sec > 0
+                          ? `${act.duration_min}:${String(act.duration_sec).padStart(2, "0")}`
+                          : act.duration_min}
                       </strong>{" "}
                       min
                     </span>
@@ -1348,6 +1359,38 @@ export function EnduranceView({
                     {act.avg_speed_kmh !== null && (
                       <span className="inline-flex items-center gap-1 font-mono text-foreground font-semibold">
                         {Number(act.avg_speed_kmh).toFixed(1)} km/h
+                      </span>
+                    )}
+
+                    {act.avg_cadence !== null && (
+                      <span className="inline-flex items-center gap-1">
+                        <Gauge className="size-3.5" />
+                        <strong className="text-foreground">
+                          {act.avg_cadence}
+                        </strong>{" "}
+                        {act.discipline === "bike"
+                          ? "rpm"
+                          : act.discipline === "swim"
+                            ? "cpm"
+                            : "spm"}
+                      </span>
+                    )}
+
+                    {act.calories_kcal != null && act.calories_kcal > 0 && (
+                      <span>
+                        CAL{" "}
+                        <strong className="text-foreground">
+                          {act.calories_kcal} kcal
+                        </strong>
+                      </span>
+                    )}
+
+                    {act.resistance_level && (
+                      <span>
+                        Resistencia:{" "}
+                        <strong className="text-foreground">
+                          {act.resistance_level}
+                        </strong>
                       </span>
                     )}
 

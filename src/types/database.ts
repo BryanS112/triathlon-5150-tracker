@@ -77,6 +77,7 @@ export interface CompletedActivity {
   external_id: string | null;
   title: string;
   duration_min: number;
+  duration_sec?: number | null;
   distance_km: number | null;
   elevation_gain_m: number | null;
   avg_pace_sec_km: number | null;
@@ -84,6 +85,8 @@ export interface CompletedActivity {
   avg_cadence: number | null;
   avg_hr: number | null;
   max_hr: number | null;
+  calories_kcal?: number | null;
+  resistance_level?: string | null;
   bike_type: BikeType | null;
   swim_environment: SwimEnvironment | null;
   rpe: number | null;

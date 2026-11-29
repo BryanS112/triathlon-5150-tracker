@@ -18,6 +18,7 @@ import type {
   CompletedActivity,
   PlannedSession,
   TrainingPhase,
+  TrainingZone,
 } from "@/types/database";
 
 export const metadata: Metadata = {
@@ -57,13 +58,14 @@ async function EnduranceContent() {
   let recentAllActivities: CompletedActivity[] = [];
   let weeklyPlannedSessions: PlannedSession[] = [];
   let phases: TrainingPhase[] = [];
+  let trainingZones: TrainingZone[] = [];
   let stravaConnected = false;
   const stravaConfigured = isStravaConfigured();
 
   try {
     const user = await getAuthenticatedUser();
     if (user) {
-      const [parents, recentRows, plannedRows, phaseRows, stravaRows] =
+      const [parents, recentRows, plannedRows, phaseRows, zoneRows, stravaRows] =
         await Promise.all([
           sql<CompletedActivity[]>`
             select *
@@ -97,6 +99,11 @@ async function EnduranceContent() {
             where user_id = ${user.id}
             order by phase_order asc
           `,
+          sql<TrainingZone[]>`
+            select *
+            from public.training_zones
+            where user_id = ${user.id}
+          `,
           sql<{ id: string }[]>`
             select id
             from public.integration_connections
@@ -110,6 +117,7 @@ async function EnduranceContent() {
       weeklyPlannedSessions = plannedRows;
       recentAllActivities = recentRows;
       phases = phaseRows;
+      trainingZones = zoneRows;
 
       const brickIds = parents
         .filter((a) => a.discipline === "brick")
@@ -146,20 +154,25 @@ async function EnduranceContent() {
     phases.find((p) => p.start_date <= todayISO && p.end_date >= todayISO) ??
     null;
 
-  // Cálculo TSB (Fitness crónico - Fatiga aguda normalizada) y volumen
+  // Cálculo TSB (Fitness crónico - Fatiga aguda normalizada) solo sobre actividades reales
   const metrics = buildDashboardMetrics(recentAllActivities, [], todayISO);
   const lastTrend = metrics.loadTrend[metrics.loadTrend.length - 1];
-  const tsbValue = lastTrend
-    ? Math.round((lastTrend.chronic - lastTrend.acute) * 0.25)
-    : 4;
+  const tsbValue =
+    metrics.hasAnyActivity && lastTrend
+      ? Math.round((lastTrend.chronic - lastTrend.acute) * 0.25)
+      : null;
 
   // Serie resumida de 7 puntos para el gráfico de TSB
-  const tsbSeries = metrics.loadTrend
-    .filter((_, idx) => idx % 4 === 0 || idx === metrics.loadTrend.length - 1)
-    .map((pt) => ({
-      label: pt.label,
-      tsb: Math.round((pt.chronic - pt.acute) * 0.25),
-    }));
+  const tsbSeries = metrics.hasAnyActivity
+    ? metrics.loadTrend
+        .filter(
+          (_, idx) => idx % 4 === 0 || idx === metrics.loadTrend.length - 1
+        )
+        .map((pt) => ({
+          label: pt.label,
+          tsb: Math.round((pt.chronic - pt.acute) * 0.25),
+        }))
+    : [];
 
   // Volumen semanal por disciplina (o últimos 7 días si la semana actual está en 0)
   const weekActs = recentAllActivities.filter(
@@ -168,7 +181,10 @@ async function EnduranceContent() {
       a.activity_date <= weekEndISO &&
       a.discipline !== "brick"
   );
-  const sourceActs = weekActs.length > 0 ? weekActs : recentAllActivities.filter((a) => a.discipline !== "brick");
+  const sourceActs =
+    weekActs.length > 0
+      ? weekActs
+      : recentAllActivities.filter((a) => a.discipline !== "brick");
 
   let bikeMin = 0;
   let runMin = 0;
@@ -205,11 +221,11 @@ async function EnduranceContent() {
         }
       : {
           totalHoursLabel: "0h 00m",
-          bikePct: 48,
+          bikePct: 0,
           bikeHoursLabel: "0h 00m",
-          runPct: 32,
+          runPct: 0,
           runHoursLabel: "0h 00m",
-          swimPct: 20,
+          swimPct: 0,
           swimHoursLabel: "0h 00m",
         };
 
@@ -221,6 +237,7 @@ async function EnduranceContent() {
       stravaConfigured={stravaConfigured}
       stravaConnected={stravaConnected}
       activePhase={activePhase}
+      trainingZones={trainingZones}
       tsbValue={tsbValue}
       tsbSeries={tsbSeries}
       weekRunKm={weekRunKm}

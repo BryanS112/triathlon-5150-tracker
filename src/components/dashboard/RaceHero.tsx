@@ -9,7 +9,7 @@ interface RaceHeroProps {
   raceName: string;
   daysLeft: number;
   activePhase: TrainingPhase | null;
-  recoveryScore: number;
+  recoveryScore: number | null;
   recoverySubtitle: string;
   recoveryOptimal: boolean;
 }
@@ -29,6 +29,7 @@ export function RaceHero({
   const eyebrowText = activePhase
     ? `MICROCICLO · ${activePhase.name.toUpperCase()}`
     : "MICROCICLO · SEMANA DE CARGA";
+  const hasScore = recoveryScore !== null && recoveryScore !== undefined;
 
   return (
     <section className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
@@ -65,13 +66,15 @@ export function RaceHero({
             <span
               className={cn(
                 "size-2 rounded-full",
-                recoveryOptimal
-                  ? "bg-[#7fa088] shadow-[0_0_8px_rgba(127,160,136,0.75)]"
-                  : "bg-[#c7b59d]"
+                !hasScore
+                  ? "bg-[#8f96a3]"
+                  : recoveryOptimal
+                    ? "bg-[#7fa088] shadow-[0_0_8px_rgba(127,160,136,0.75)]"
+                    : "bg-[#c7b59d]"
               )}
             />
             <span className="font-display text-base font-semibold text-[#e6e7ee] tabular-nums">
-              {recoveryScore}%
+              {hasScore ? `${recoveryScore}%` : "—"}
             </span>
             <span className="text-xs text-[#8f96a3]">· {recoverySubtitle}</span>
           </div>

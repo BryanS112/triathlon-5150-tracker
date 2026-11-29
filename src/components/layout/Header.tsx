@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 export interface HeaderProps {
   athleteName?: string;
   todayLongLabel?: string;
-  recoveryScore?: number;
+  recoveryScore?: number | null;
   recoveryLabel?: string;
   recoveryOptimal?: boolean;
   weeklyLoadPct?: number;
@@ -24,13 +24,15 @@ function getInitials(name: string): string {
 export function Header({
   athleteName = "Brayan Sandoval",
   todayLongLabel = "Hoy",
-  recoveryScore = 92,
-  recoveryLabel = "ÓPTIMA",
-  recoveryOptimal = true,
+  recoveryScore = null,
+  recoveryLabel = "SIN CHECK-IN",
+  recoveryOptimal = false,
   weeklyLoadPct = 0,
 }: HeaderProps) {
   const initials = getInitials(athleteName);
   const clampedLoad = Math.max(0, Math.min(100, Math.round(weeklyLoadPct)));
+  const hasRecoveryScore =
+    recoveryScore !== null && recoveryScore !== undefined;
 
   return (
     <>
@@ -48,17 +50,25 @@ export function Header({
               <span
                 className={cn(
                   "size-1.5 rounded-full",
-                  recoveryOptimal
-                    ? "bg-[#7fa088] shadow-[0_0_8px_rgba(127,160,136,0.8)]"
-                    : "bg-[#c7b59d]"
+                  !hasRecoveryScore
+                    ? "bg-[#8f96a3]"
+                    : recoveryOptimal
+                      ? "bg-[#7fa088] shadow-[0_0_8px_rgba(127,160,136,0.8)]"
+                      : "bg-[#c7b59d]"
                 )}
               />
               <span
                 className={cn(
-                  recoveryOptimal ? "text-[#7fa088]" : "text-[#c7b59d]"
+                  !hasRecoveryScore
+                    ? "text-[#8f96a3]"
+                    : recoveryOptimal
+                      ? "text-[#7fa088]"
+                      : "text-[#c7b59d]"
                 )}
               >
-                RECUPERACIÓN {recoveryScore}% {recoveryLabel}
+                {hasRecoveryScore
+                  ? `RECUPERACIÓN ${recoveryScore}% ${recoveryLabel}`
+                  : `RECUPERACIÓN · ${recoveryLabel}`}
               </span>
             </Link>
           </div>
@@ -110,9 +120,25 @@ export function Header({
               <span className="font-display text-xs font-semibold tracking-[0.14em] uppercase text-[#e6e7ee] leading-none">
                 5150 TRACKER
               </span>
-              <span className="mt-1 inline-flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-[#7fa088]">
-                <span className="size-1.5 rounded-full bg-[#7fa088]" />
-                {recoveryScore}% {recoveryLabel} · CARGA {clampedLoad}%
+              <span
+                className={cn(
+                  "mt-1 inline-flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.14em]",
+                  hasRecoveryScore && recoveryOptimal
+                    ? "text-[#7fa088]"
+                    : "text-[#8f96a3]"
+                )}
+              >
+                <span
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    hasRecoveryScore && recoveryOptimal
+                      ? "bg-[#7fa088]"
+                      : "bg-[#8f96a3]"
+                  )}
+                />
+                {hasRecoveryScore
+                  ? `${recoveryScore}% ${recoveryLabel} · CARGA ${clampedLoad}%`
+                  : `${recoveryLabel} · CARGA ${clampedLoad}%`}
               </span>
             </div>
           </div>

@@ -32,6 +32,7 @@ interface SessionCardProps {
   session: PlannedSession;
   onEdit: (session: PlannedSession) => void;
   onQuickStatus: (id: string, status: SessionStatus) => Promise<void>;
+  onComplete?: (session: PlannedSession) => void;
   onDelete: (id: string) => Promise<void>;
   isBusy?: boolean;
 }
@@ -40,6 +41,7 @@ export function SessionCard({
   session,
   onEdit,
   onQuickStatus,
+  onComplete,
   onDelete,
   isBusy = false,
 }: SessionCardProps) {
@@ -56,6 +58,12 @@ export function SessionCard({
     // Si hace clic en el estado que ya está activo, vuelve a "planned"
     const targetStatus: SessionStatus =
       session.status === nextStatus ? "planned" : nextStatus;
+
+    if (targetStatus === "completed" && onComplete) {
+      onComplete(session);
+      return;
+    }
+
     setPendingAction(targetStatus);
     try {
       await onQuickStatus(session.id, targetStatus);

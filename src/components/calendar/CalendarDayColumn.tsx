@@ -20,6 +20,7 @@ export interface CalendarDayColumnProps {
   sessions: PlannedSession[];
   onCreateSession: (dateISO: string) => void;
   onEditSession: (session: PlannedSession) => void;
+  onCompleteSession: (session: PlannedSession) => void;
   onQuickStatus: (id: string, status: SessionStatus) => Promise<void>;
   onDeleteSession: (id: string) => Promise<void>;
 }
@@ -40,6 +41,7 @@ export function CalendarDayColumn({
   sessions,
   onCreateSession,
   onEditSession,
+  onCompleteSession,
   onQuickStatus,
   onDeleteSession,
 }: CalendarDayColumnProps) {
@@ -116,6 +118,7 @@ export function CalendarDayColumn({
                   key={session.id}
                   session={session}
                   onEdit={onEditSession}
+                  onComplete={onCompleteSession}
                   onQuickStatus={onQuickStatus}
                   onDelete={onDeleteSession}
                 />

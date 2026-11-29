@@ -21,7 +21,7 @@ import type { TrainingAlert } from "@/lib/training-alerts";
 const BIKE_LABELS: Record<BikeType, string> = {
   road: "Ruta",
   mtb: "MTB",
-  stationary: "Estática / Rodillo",
+  stationary: "Estática / Evolution Pro",
 };
 
 export interface WeeklyReportInput {
@@ -158,7 +158,12 @@ export interface WeeklyReportSummary {
       discipline: string;
       title: string;
       durationMin: number;
+      durationSec: number | null;
       distanceKm: number | null;
+      avgSpeedKmh: number | null;
+      avgCadence: number | null;
+      caloriesKcal: number | null;
+      resistanceLevel: string | null;
       rpe: number | null;
       loadSrpe: number;
       avgHr: number | null;
@@ -566,7 +571,12 @@ export function compileWeeklyReportSummary(input: WeeklyReportInput): WeeklyRepo
         discipline: DISCIPLINE_CONFIG[a.discipline].label,
         title: a.title,
         durationMin: a.duration_min,
+        durationSec: a.duration_sec ?? null,
         distanceKm: a.distance_km !== null ? Number(a.distance_km) : null,
+        avgSpeedKmh: a.avg_speed_kmh !== null ? Number(a.avg_speed_kmh) : null,
+        avgCadence: a.avg_cadence ?? null,
+        caloriesKcal: a.calories_kcal ?? null,
+        resistanceLevel: a.resistance_level ?? null,
         rpe: a.rpe,
         loadSrpe: a.session_load ?? 0,
         avgHr: a.avg_hr,
@@ -687,9 +697,19 @@ export function buildWeeklyReportMarkdown(data: WeeklyReportSummary): string {
     lines.push("");
     lines.push("### Detalle de Actividades Completadas");
     for (const a of vol.activitiesLog) {
+      const durationLabel =
+        a.durationSec !== null && a.durationSec > 0
+          ? `${a.durationMin}:${String(a.durationSec).padStart(2, "0")} min`
+          : `${a.durationMin} min`;
       const metrics = [
-        `${a.durationMin} min`,
+        durationLabel,
         a.distanceKm !== null ? `${a.distanceKm} km` : null,
+        a.avgSpeedKmh !== null ? `${a.avgSpeedKmh} km/h` : null,
+        a.avgCadence !== null ? `Cadencia ${a.avgCadence}` : null,
+        a.caloriesKcal !== null && a.caloriesKcal > 0
+          ? `${a.caloriesKcal} kcal`
+          : null,
+        a.resistanceLevel ? `Resistencia ${a.resistanceLevel}` : null,
         a.rpe !== null ? `RPE ${a.rpe}` : null,
         `sRPE ${a.loadSrpe}`,
         a.avgHr !== null ? `FC ${a.avgHr} ppm` : null,
@@ -739,7 +759,7 @@ export function buildWeeklyReportMarkdown(data: WeeklyReportSummary): string {
       `- **Sueño promedio:** ${wellness.avgSleepHours !== null ? `${wellness.avgSleepHours} h` : "—"} (calidad ${wellness.avgSleepQuality !== null ? `${wellness.avgSleepQuality}/5` : "—"})`
     );
     lines.push(
-      `- **Fatiga promedio:** ${wellness.avgFatigue !== null ? `${wellness.avgFatigue}/5` : "—"} · **Dolor muscular:** ${wellness.avgSoreness !== null ? `${wellness.avgSoreness}/5` : "—"}${wellness.avgRestingHr !== null ? ` · **FC reposo:** ${wellness.avgRestingHr} ppm` : ""}`
+      `- **Fatiga promedio:** ${wellness.avgFatigue !== null ? `${wellness.avgFatigue}/10` : "—"} · **Dolor muscular:** ${wellness.avgSoreness !== null ? `${wellness.avgSoreness}/10` : "—"}${wellness.avgRestingHr !== null ? ` · **FC reposo:** ${wellness.avgRestingHr} ppm` : ""}`
     );
     lines.push(
       `- **Semáforo de tobillos:** Verde ${wellness.ankleCounts.green}d · Amarillo ${wellness.ankleCounts.yellow}d · Rojo ${wellness.ankleCounts.red}d`

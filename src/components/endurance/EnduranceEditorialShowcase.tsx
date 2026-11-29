@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   Activity,
@@ -24,6 +25,7 @@ import type {
   CompletedActivity,
   PlannedSession,
   TrainingPhase,
+  TrainingZone,
 } from "@/types/database";
 
 type DisciplineFilter = "all" | "bike" | "run" | "swim";
@@ -36,7 +38,8 @@ export interface TsbPoint {
 interface EnduranceEditorialShowcaseProps {
   activities: CompletedActivity[];
   activePhase: TrainingPhase | null;
-  tsbValue: number;
+  trainingZones?: TrainingZone[];
+  tsbValue: number | null;
   tsbSeries: TsbPoint[];
   weekRunKm: number;
   volumeDistribution: {
@@ -49,24 +52,65 @@ interface EnduranceEditorialShowcaseProps {
     swimHoursLabel: string;
   };
   plannedBikeSession?: PlannedSession | null;
+  plannedRunSession?: PlannedSession | null;
+  plannedSwimSession?: PlannedSession | null;
   onSelectDiscipline?: (discipline: "run" | "bike" | "swim") => void;
 }
 
-function formatPace(secPerKm: number | null): string {
-  if (!secPerKm || secPerKm <= 0) return "4:35";
-  const m = Math.floor(secPerKm / 60);
-  const s = Math.round(secPerKm % 60);
+function formatPace(secPerUnit: number | null): string | null {
+  if (!secPerUnit || secPerUnit <= 0) return null;
+  const m = Math.floor(secPerUnit / 60);
+  const s = Math.round(secPerUnit % 60);
   return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function getConfiguredZoneSummary(
+  zones: TrainingZone[],
+  discipline: "run" | "bike" | "swim"
+): {
+  metric: string | null;
+  hr: string | null;
+  rpe: string | null;
+  calibrationTest: string | null;
+} {
+  const found = zones.find((z) => z.discipline === discipline);
+  if (!found || !Array.isArray(found.zones)) {
+    return { metric: null, hr: null, rpe: null, calibrationTest: null };
+  }
+  const z2 = found.zones.find(
+    (e) =>
+      e.zone === "Z2" &&
+      Boolean(
+        e.metric_range?.trim() || e.hr_range?.trim() || e.rpe_range?.trim()
+      )
+  );
+  const preferred =
+    z2 ??
+    found.zones.find((e) =>
+      Boolean(
+        e.metric_range?.trim() || e.hr_range?.trim() || e.rpe_range?.trim()
+      )
+    );
+
+  return {
+    metric: preferred?.metric_range?.trim() || null,
+    hr: preferred?.hr_range?.trim() || null,
+    rpe: preferred?.rpe_range?.trim() || null,
+    calibrationTest: found.calibration_test?.trim() || null,
+  };
 }
 
 export function EnduranceEditorialShowcase({
   activities,
   activePhase,
+  trainingZones = [],
   tsbValue,
   tsbSeries,
   weekRunKm,
   volumeDistribution,
   plannedBikeSession = null,
+  plannedRunSession = null,
+  plannedSwimSession = null,
   onSelectDiscipline,
 }: EnduranceEditorialShowcaseProps) {
   const [filter, setFilter] = React.useState<DisciplineFilter>("all");
@@ -76,10 +120,24 @@ export function EnduranceEditorialShowcase({
   const runActs = activities.filter((a) => a.discipline === "run");
   const swimActs = activities.filter((a) => a.discipline === "swim");
 
+  const bikeZone = getConfiguredZoneSummary(trainingZones, "bike");
+  const runZone = getConfiguredZoneSummary(trainingZones, "run");
+  const swimZone = getConfiguredZoneSummary(trainingZones, "swim");
+
   const bikeTargetDist =
     plannedBikeSession?.target_distance_km != null
       ? Number(plannedBikeSession.target_distance_km).toFixed(1)
       : "40.0";
+
+  const runTargetDist =
+    plannedRunSession?.target_distance_km != null
+      ? Number(plannedRunSession.target_distance_km).toFixed(1)
+      : "10.0";
+
+  const swimTargetDist =
+    plannedSwimSession?.target_distance_km != null
+      ? Number(plannedSwimSession.target_distance_km).toFixed(1)
+      : "1.5";
 
   const avgBikeSpeed =
     bikeActs.filter((a) => a.avg_speed_kmh).length > 0
@@ -105,10 +163,25 @@ export function EnduranceEditorialShowcase({
         ).toFixed(1)
       : null;
 
+  const avgBikeCalories =
+    bikeActs.filter((a) => a.calories_kcal != null && a.calories_kcal > 0)
+      .length > 0
+      ? Math.round(
+          bikeActs.reduce((acc, a) => acc + Number(a.calories_kcal ?? 0), 0) /
+            bikeActs.filter(
+              (a) => a.calories_kcal != null && a.calories_kcal > 0
+            ).length
+        )
+      : null;
+
+  const latestBikeResistance =
+    bikeActs.find((a) => a.resistance_level?.trim())?.resistance_level?.trim() ??
+    null;
+
   const bikeTargetRpe =
     plannedBikeSession?.target_rpe != null
       ? String(plannedBikeSession.target_rpe)
-      : avgBikeRpe ?? "6";
+      : avgBikeRpe ?? bikeZone.rpe ?? null;
 
   const avgRunPaceSec =
     runActs.filter((a) => a.avg_pace_sec_km).length > 0
@@ -122,7 +195,7 @@ export function EnduranceEditorialShowcase({
           runActs.reduce((acc, a) => acc + Number(a.avg_hr ?? 0), 0) /
             runActs.filter((a) => a.avg_hr).length
         )
-      : 146;
+      : null;
 
   const avgRunCadence =
     runActs.filter((a) => a.avg_cadence).length > 0
@@ -130,7 +203,7 @@ export function EnduranceEditorialShowcase({
           runActs.reduce((acc, a) => acc + Number(a.avg_cadence ?? 0), 0) /
             runActs.filter((a) => a.avg_cadence).length
         )
-      : 176;
+      : null;
 
   const avgSwimPaceSec =
     swimActs.filter((a) => a.avg_pace_sec_km).length > 0
@@ -139,8 +212,25 @@ export function EnduranceEditorialShowcase({
         10
       : null;
 
-  const tsbFormatted = tsbValue >= 0 ? `+${tsbValue}` : `${tsbValue}`;
-  const tsbStatus = tsbValue >= -5 ? "Óptimo" : "Carga Alta";
+  const avgSwimCadence =
+    swimActs.filter((a) => a.avg_cadence).length > 0
+      ? Math.round(
+          swimActs.reduce((acc, a) => acc + Number(a.avg_cadence ?? 0), 0) /
+            swimActs.filter((a) => a.avg_cadence).length
+        )
+      : null;
+
+  const hasTsb = tsbValue !== null && tsbValue !== undefined;
+  const tsbFormatted = hasTsb
+    ? tsbValue >= 0
+      ? `+${tsbValue}`
+      : `${tsbValue}`
+    : null;
+  const tsbStatus = hasTsb
+    ? tsbValue >= -5
+      ? "Óptimo"
+      : "Carga Alta"
+    : "Sin datos";
 
   const pills: { key: DisciplineFilter; label: string }[] = [
     { key: "all", label: "Vista Integral" },
@@ -187,9 +277,19 @@ export function EnduranceEditorialShowcase({
             <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#8f96a3]">
               TSB PROYECTADO
             </p>
-            <p className="mt-1 font-display text-lg font-semibold text-[#7fa088] tabular-nums">
-              {tsbFormatted}{" "}
-              <span className="text-xs font-normal text-[#7fa088]">
+            <p
+              className={cn(
+                "mt-1 font-display text-lg font-semibold tabular-nums",
+                hasTsb ? "text-[#7fa088]" : "text-[#e6e7ee]"
+              )}
+            >
+              {tsbFormatted ?? "—"}{" "}
+              <span
+                className={cn(
+                  "text-xs font-normal",
+                  hasTsb ? "text-[#7fa088]" : "text-[#8f96a3]"
+                )}
+              >
                 {tsbStatus}
               </span>
             </p>
@@ -199,7 +299,7 @@ export function EnduranceEditorialShowcase({
               FASE ACTUAL
             </p>
             <p className="mt-1 font-display text-base sm:text-lg font-semibold text-[#e6e7ee] truncate">
-              {activePhase?.name || "Base II"}
+              {activePhase?.name || "—"}
             </p>
           </div>
         </div>
@@ -234,10 +334,12 @@ export function EnduranceEditorialShowcase({
           <article className="grid overflow-hidden rounded-2xl border border-white/5 bg-[#13161d] lg:grid-cols-12">
             {/* Fotografía izquierda */}
             <div className="relative min-h-[240px] lg:min-h-[340px] lg:col-span-6 overflow-hidden">
-              <img
+              <Image
                 src="/images/disciplines/cycling-road.jpg"
                 alt="Ciclismo de ruta 5150 Cartagena"
-                className="absolute inset-0 h-full w-full object-cover object-center"
+                fill
+                sizes="(min-width: 1024px) 50vw, 100vw"
+                className="object-cover object-center"
               />
               <div className="absolute inset-0 bg-gradient-to-r from-[#0c0e13]/30 via-transparent to-[#13161d]" />
               <div className="absolute inset-0 bg-gradient-to-t from-[#13161d] via-transparent to-transparent lg:hidden" />
@@ -254,17 +356,18 @@ export function EnduranceEditorialShowcase({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#e6e7ee]">
-                      Ciclismo de Ruta · Sabanalarga
+                      Ciclismo · Evolution Pro &amp; Ruta
                     </h2>
                     <p className="mt-1 text-xs text-[#8f96a3]">
-                      Perfil ondulado · Control aerodinámico y cadencia sostenida
+                      Control de tiempo, distancia, cadencia (RPM), velocidad y
+                      resistencia percibida
                     </p>
                   </div>
                   <span className="inline-flex items-center gap-1.5 rounded-md border border-[#7fa088]/25 bg-[#7fa088]/10 px-2.5 py-1 font-mono text-[10px] font-medium text-[#7fa088]">
                     <span className="size-1.5 rounded-full bg-[#7fa088]" />
                     {bikeActs.length > 0
                       ? `${bikeActs.length} salidas reg.`
-                      : "Fondo programado"}
+                      : "Sin salidas aún"}
                   </span>
                 </div>
 
@@ -283,10 +386,10 @@ export function EnduranceEditorialShowcase({
                   </div>
                   <div className="rounded-xl border border-white/5 bg-[#181c24] p-3">
                     <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
-                      CADENCIA OBJ.
+                      RPM PROMEDIO
                     </p>
                     <p className="mt-1.5 font-display text-lg font-semibold text-[#e6e7ee] tabular-nums">
-                      {avgBikeCadence ?? "85–92"}{" "}
+                      {avgBikeCadence ?? "—"}{" "}
                       <span className="text-xs font-normal text-[#8f96a3]">
                         rpm
                       </span>
@@ -297,7 +400,7 @@ export function EnduranceEditorialShowcase({
                       VEL. PROMEDIO
                     </p>
                     <p className="mt-1.5 font-display text-lg font-semibold text-[#e6e7ee] tabular-nums">
-                      {avgBikeSpeed ?? "—"}{" "}
+                      {avgBikeSpeed ?? bikeZone.metric ?? "—"}{" "}
                       <span className="text-xs font-normal text-[#8f96a3]">
                         km/h
                       </span>
@@ -308,10 +411,12 @@ export function EnduranceEditorialShowcase({
                       RPE OBJETIVO
                     </p>
                     <p className="mt-1.5 font-display text-lg font-semibold text-[#c7b59d] tabular-nums">
-                      {bikeTargetRpe}
-                      <span className="text-xs font-normal text-[#8f96a3]">
-                        /10
-                      </span>
+                      {bikeTargetRpe ?? "—"}
+                      {bikeTargetRpe && (
+                        <span className="text-xs font-normal text-[#8f96a3]">
+                          /10
+                        </span>
+                      )}
                     </p>
                   </div>
                 </div>
@@ -321,15 +426,23 @@ export function EnduranceEditorialShowcase({
                   <div className="rounded-xl border border-white/5 bg-[#181c24]/70 p-3.5 space-y-1">
                     <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#8f96a3]">
                       <Gauge className="size-3 text-[#c7b59d]" />
-                      CADENCIA OBJETIVO (85–92 RPM)
+                      CONSOLA EVOLUTION PRO (RPM / CAL)
                     </div>
                     <p className="font-display text-sm font-semibold text-[#e6e7ee] tabular-nums">
-                      {avgBikeCadence
-                        ? `Media real: ${avgBikeCadence} rpm`
-                        : "Rango óptimo 85 – 92 rpm"}
+                      {avgBikeCadence !== null
+                        ? `${avgBikeCadence} rpm${
+                            latestBikeResistance
+                              ? ` · ${latestBikeResistance}`
+                              : ""
+                          }`
+                        : latestBikeResistance
+                          ? `Resistencia: ${latestBikeResistance}`
+                          : "—"}
                     </p>
                     <p className="text-[11px] text-[#8f96a3]">
-                      Control en bicicleta estática Evolution Pro y ruta
+                      {avgBikeCalories !== null
+                        ? `Gasto medio registrado: ${avgBikeCalories} kcal`
+                        : "Sin registros de cadencia o calorías aún"}
                     </p>
                   </div>
 
@@ -339,9 +452,11 @@ export function EnduranceEditorialShowcase({
                       EFICIENCIA AERÓBICA (RPE)
                     </div>
                     <p className="font-display text-sm font-semibold text-[#e6e7ee]">
-                      {avgBikeRpe
+                      {avgBikeRpe !== null
                         ? `RPE medio real: ${avgBikeRpe}/10`
-                        : "Zona 2–3 · Esfuerzo Estable"}
+                        : bikeZone.rpe
+                          ? `Zona configurada: RPE ${bikeZone.rpe}`
+                          : "—"}
                     </p>
                     <p className="text-[11px] text-[#8f96a3]">
                       Basado en tiempo, distancia, RPM y resistencia percibida
@@ -352,7 +467,7 @@ export function EnduranceEditorialShowcase({
 
               <div className="flex items-center justify-between pt-3 border-t border-white/5 text-xs">
                 <span className="font-mono text-[#8f96a3]">
-                  • Evolution Pro · Cadencia 85–92 rpm · RPE {bikeTargetRpe}/10
+                  • {bikeActs.length} sesiones registradas en historial
                 </span>
                 <Link
                   href="/zones"
@@ -393,7 +508,7 @@ export function EnduranceEditorialShowcase({
                       DISTANCIA OBJ.
                     </p>
                     <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
-                      10.0{" "}
+                      {runTargetDist}{" "}
                       <span className="text-xs font-normal text-[#8f96a3]">
                         km
                       </span>
@@ -401,10 +516,10 @@ export function EnduranceEditorialShowcase({
                   </div>
                   <div className="rounded-xl border border-white/5 bg-[#181c24] p-3.5">
                     <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
-                      RITMO OBJETIVO
+                      RITMO PROMEDIO
                     </p>
                     <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
-                      {formatPace(avgRunPaceSec)}{" "}
+                      {formatPace(avgRunPaceSec) ?? runZone.metric ?? "—"}{" "}
                       <span className="text-xs font-normal text-[#8f96a3]">
                         /km
                       </span>
@@ -415,7 +530,7 @@ export function EnduranceEditorialShowcase({
                       FC MEDIA
                     </p>
                     <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
-                      {avgRunHr}{" "}
+                      {avgRunHr ?? runZone.hr ?? "—"}{" "}
                       <span className="text-xs font-normal text-[#8f96a3]">
                         bpm
                       </span>
@@ -431,10 +546,12 @@ export function EnduranceEditorialShowcase({
                       CADENCIA DE ZANCADA
                     </div>
                     <p className="font-display text-sm font-semibold text-[#e6e7ee] tabular-nums">
-                      {avgRunCadence} spm
+                      {avgRunCadence !== null ? `${avgRunCadence} spm` : "—"}
                     </p>
                     <p className="text-[11px] text-[#8f96a3]">
-                      Oscilación vertical controlada &lt; 7.8 cm
+                      {avgRunCadence !== null
+                        ? "Promedio real registrado en carrera"
+                        : "Sin cadencia registrada aún"}
                     </p>
                   </div>
 
@@ -444,7 +561,9 @@ export function EnduranceEditorialShowcase({
                       ECONOMÍA DE CARRERA
                     </div>
                     <p className="font-display text-sm font-semibold text-[#e6e7ee]">
-                      Transición T2 Fluida
+                      {runZone.rpe
+                        ? `Zona configurada: RPE ${runZone.rpe}`
+                        : "Transición T2 & Control de Impacto"}
                     </p>
                     <p className="text-[11px] text-[#8f96a3]">
                       Protección de tobillo y reactividad en asfalto
@@ -468,10 +587,12 @@ export function EnduranceEditorialShowcase({
 
             {/* Fotografía derecha */}
             <div className="relative min-h-[240px] lg:min-h-[340px] lg:col-span-6 overflow-hidden order-1 lg:order-2">
-              <img
+              <Image
                 src="/images/disciplines/running-night.jpg"
                 alt="Carrera nocturna 5150"
-                className="absolute inset-0 h-full w-full object-cover object-center"
+                fill
+                sizes="(min-width: 1024px) 50vw, 100vw"
+                className="object-cover object-center"
               />
               <div className="absolute inset-0 bg-gradient-to-l from-[#0c0e13]/30 via-transparent to-[#13161d]" />
               <div className="absolute inset-0 bg-gradient-to-t from-[#13161d] via-transparent to-transparent lg:hidden" />
@@ -489,10 +610,12 @@ export function EnduranceEditorialShowcase({
           <article className="grid overflow-hidden rounded-2xl border border-white/5 bg-[#13161d] lg:grid-cols-12">
             {/* Fotografía izquierda */}
             <div className="relative min-h-[240px] lg:min-h-[340px] lg:col-span-6 overflow-hidden">
-              <img
+              <Image
                 src="/images/disciplines/swimming-pool.jpg"
                 alt="Natación en piscina olímpica"
-                className="absolute inset-0 h-full w-full object-cover object-center"
+                fill
+                sizes="(min-width: 1024px) 50vw, 100vw"
+                className="object-cover object-center"
               />
               <div className="absolute inset-0 bg-gradient-to-r from-[#0c0e13]/30 via-transparent to-[#13161d]" />
               <div className="absolute inset-0 bg-gradient-to-t from-[#13161d] via-transparent to-transparent lg:hidden" />
@@ -503,7 +626,9 @@ export function EnduranceEditorialShowcase({
               </span>
 
               <span className="absolute bottom-4 left-4 inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#090b0f]/85 backdrop-blur-md px-2.5 py-1 font-mono text-[10px] font-medium text-[#e6e7ee]">
-                Fase Previa Activa
+                {swimActs.length > 0
+                  ? `${swimActs.length} sesiones reg.`
+                  : "Fase Previa Activa"}
               </span>
             </div>
 
@@ -533,7 +658,7 @@ export function EnduranceEditorialShowcase({
                       DISTANCIA OBJ.
                     </p>
                     <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
-                      1.5{" "}
+                      {swimTargetDist}{" "}
                       <span className="text-xs font-normal text-[#8f96a3]">
                         km
                       </span>
@@ -541,10 +666,10 @@ export function EnduranceEditorialShowcase({
                   </div>
                   <div className="rounded-xl border border-white/5 bg-[#181c24] p-3.5">
                     <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
-                      RITMO PROYECTADO
+                      RITMO /100M
                     </p>
                     <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
-                      {avgSwimPaceSec ? formatPace(avgSwimPaceSec) : "1:38"}{" "}
+                      {formatPace(avgSwimPaceSec) ?? swimZone.metric ?? "—"}{" "}
                       <span className="text-xs font-normal text-[#8f96a3]">
                         /100m
                       </span>
@@ -555,7 +680,7 @@ export function EnduranceEditorialShowcase({
                       FREC. BRAZADA
                     </p>
                     <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
-                      34{" "}
+                      {avgSwimCadence ?? "—"}{" "}
                       <span className="text-xs font-normal text-[#8f96a3]">
                         cpm
                       </span>
@@ -588,7 +713,10 @@ export function EnduranceEditorialShowcase({
 
               <div className="flex items-center justify-between pt-3 border-t border-white/5 text-xs">
                 <span className="font-mono text-[#8f96a3]">
-                  • Test CSS proyectado: 1:34/100m en piscina 50m
+                  •{" "}
+                  {swimZone.calibrationTest
+                    ? `Calibración: ${swimZone.calibrationTest}`
+                    : `${swimActs.length} sesiones registradas en historial`}
                 </span>
                 <Link
                   href="/zones"
@@ -668,7 +796,7 @@ export function EnduranceEditorialShowcase({
                   {volumeDistribution.bikePct}%
                 </p>
                 <p className="font-mono text-[11px] text-[#8f96a3]">
-                  {volumeDistribution.bikeHoursLabel} · Ruta
+                  {volumeDistribution.bikeHoursLabel} · Estática &amp; Ruta
                 </p>
               </div>
 
@@ -708,48 +836,61 @@ export function EnduranceEditorialShowcase({
                   TRAINING STRESS BALANCE (TSB)
                 </p>
                 <p className="mt-1 font-display text-2xl font-semibold text-[#e6e7ee] tabular-nums">
-                  {tsbFormatted}{" "}
+                  {tsbFormatted ?? "—"}{" "}
                   <span className="text-sm font-normal text-[#8f96a3]">pts</span>
                 </p>
               </div>
-              <span className="rounded-md border border-[#7fa088]/25 bg-[#7fa088]/10 px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7fa088]">
-                ASIMILACIÓN CONTROLADA
+              <span
+                className={cn(
+                  "rounded-md border px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em]",
+                  hasTsb
+                    ? "border-[#7fa088]/25 bg-[#7fa088]/10 text-[#7fa088]"
+                    : "border-white/10 bg-[#13161d] text-[#8f96a3]"
+                )}
+              >
+                {hasTsb ? "ASIMILACIÓN CONTROLADA" : "SIN CARGA REGISTRADA"}
               </span>
             </div>
 
             <div className="h-24 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={tsbSeries}>
-                  <defs>
-                    <linearGradient id="tsbMintGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#7fa088" stopOpacity={0.35} />
-                      <stop offset="100%" stopColor="#7fa088" stopOpacity={0.0} />
-                    </linearGradient>
-                  </defs>
-                  <XAxis
-                    dataKey="label"
-                    tick={{ fill: "#8f96a3", fontSize: 10 }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#0c0e13",
-                      borderColor: "rgba(255,255,255,0.08)",
-                      borderRadius: "0.75rem",
-                      fontSize: "12px",
-                      color: "#e6e7ee",
-                    }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="tsb"
-                    stroke="#7fa088"
-                    strokeWidth={2}
-                    fill="url(#tsbMintGrad)"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
+              {tsbSeries.length > 0 ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={tsbSeries}>
+                    <defs>
+                      <linearGradient id="tsbMintGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#7fa088" stopOpacity={0.35} />
+                        <stop offset="100%" stopColor="#7fa088" stopOpacity={0.0} />
+                      </linearGradient>
+                    </defs>
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fill: "#8f96a3", fontSize: 10 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "#0c0e13",
+                        borderColor: "rgba(255,255,255,0.08)",
+                        borderRadius: "0.75rem",
+                        fontSize: "12px",
+                        color: "#e6e7ee",
+                      }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="tsb"
+                      stroke="#7fa088"
+                      strokeWidth={2}
+                      fill="url(#tsbMintGrad)"
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-white/10 text-xs text-[#8f96a3]">
+                  Registra actividades con RPE para calcular tu curva TSB.
+                </div>
+              )}
             </div>
 
             <p className="text-[11px] leading-relaxed text-[#8f96a3]">

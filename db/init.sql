@@ -89,6 +89,7 @@ create table if not exists public.completed_activities (
   external_id text,
   title text not null,
   duration_min integer not null check (duration_min > 0),
+  duration_sec integer check (duration_sec between 0 and 59),
   distance_km numeric(6,2),
   elevation_gain_m integer,
   avg_pace_sec_km integer,
@@ -96,6 +97,8 @@ create table if not exists public.completed_activities (
   avg_cadence integer,
   avg_hr integer,
   max_hr integer,
+  calories_kcal integer check (calories_kcal >= 0),
+  resistance_level text,
   bike_type text check (bike_type in ('mtb', 'stationary', 'road')),
   swim_environment text check (swim_environment in ('pool', 'open_water')),
   rpe integer check (rpe between 1 and 10),
@@ -105,10 +108,18 @@ create table if not exists public.completed_activities (
   unique (user_id, source, external_id)
 );
 
+-- Migración idempotente para bases de datos ya creadas (métricas Evolution Pro)
+alter table public.completed_activities
+  add column if not exists duration_sec integer check (duration_sec between 0 and 59),
+  add column if not exists avg_speed_kmh numeric(5,2),
+  add column if not exists calories_kcal integer check (calories_kcal >= 0),
+  add column if not exists resistance_level text;
+
 create index if not exists idx_completed_activities_user_date
   on public.completed_activities(user_id, activity_date desc);
 
-create or replace view public.workout_sessions as
+drop view if exists public.workout_sessions;
+create view public.workout_sessions as
   select * from public.completed_activities;
 
 -- 7. GIMNASIO (Ejercicios y Series)

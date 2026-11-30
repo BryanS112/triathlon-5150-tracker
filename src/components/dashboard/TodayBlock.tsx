@@ -47,7 +47,13 @@ interface SubBlock {
 }
 
 function protocolHrefForDiscipline(discipline: Discipline): string {
-  if (discipline === "gym" || discipline === "rest") return "/calendar";
+  if (
+    discipline === "gym" ||
+    discipline === "rest" ||
+    discipline === "study"
+  ) {
+    return "/calendar";
+  }
   return "/endurance";
 }
 
@@ -264,7 +270,7 @@ export function TodayBlock({
   };
 
   const handleQuickComplete = (session: PlannedSession) => {
-    if (session.discipline === "rest") {
+    if (session.discipline === "rest" || session.discipline === "study") {
       void handleStatus(session.id, "completed");
       return;
     }
@@ -460,7 +466,9 @@ export function TodayBlock({
                   <span>
                     {primarySession.discipline === "rest"
                       ? "CONFIRMAR DESCANSO"
-                      : "INICIAR / COMPLETAR SESIÓN"}
+                      : primarySession.discipline === "study"
+                        ? "CONFIRMAR ESTUDIO"
+                        : "INICIAR / COMPLETAR SESIÓN"}
                   </span>
                 </Button>
               ) : (

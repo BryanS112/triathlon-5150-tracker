@@ -47,7 +47,7 @@ create table if not exists public.planned_sessions (
   phase_id uuid references public.training_phases(id) on delete set null,
   scheduled_date date not null,
   scheduled_time time,
-  discipline text not null check (discipline in ('run', 'bike', 'swim', 'gym', 'brick', 'rest')),
+  discipline text not null check (discipline in ('run', 'bike', 'swim', 'gym', 'brick', 'study', 'rest')),
   title text not null,
   target_duration_min integer check (target_duration_min >= 0),
   target_distance_km numeric(6,2) check (target_distance_km >= 0),

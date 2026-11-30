@@ -4,6 +4,7 @@ import {
   Waves,
   Dumbbell,
   Flame,
+  BookOpen,
   Moon,
   CalendarClock,
   CheckCircle2,
@@ -87,6 +88,18 @@ export const DISCIPLINE_CONFIG: Record<Discipline, DisciplineVisualConfig> = {
       "bg-burgundy/12 text-burgundy border-burgundy/20",
     accentBarClass: "bg-burgundy",
   },
+  study: {
+    key: "study",
+    label: "Estudio",
+    shortLabel: "Estudio",
+    icon: BookOpen,
+    badgeClass:
+      "border-slate-tone/20 bg-slate-tone/12 text-slate-tone",
+    dotClass: "bg-slate-tone",
+    chipClass:
+      "bg-slate-tone/12 text-slate-tone border-slate-tone/20",
+    accentBarClass: "bg-slate-tone",
+  },
   rest: {
     key: "rest",
     label: "Descanso",
@@ -107,6 +120,7 @@ export const DISCIPLINE_LIST: Discipline[] = [
   "swim",
   "gym",
   "brick",
+  "study",
   "rest",
 ];
 
@@ -120,6 +134,7 @@ export const CALENDAR_FILTER_DISCIPLINES: Array<{
   { value: "swim", label: "Natación" },
   { value: "gym", label: "Gimnasio" },
   { value: "brick", label: "Brick" },
+  { value: "study", label: "Estudio" },
 ];
 
 export interface SessionStatusVisualConfig {

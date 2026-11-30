@@ -392,20 +392,45 @@ function setFlexibleNotionField(
   }
 }
 
+function computeEndDateTime(
+  isoDate: string,
+  timeHHMM: string,
+  durationMin: number
+): { endDateISO: string; endTimeHHMM: string } {
+  const [h, m] = timeHHMM.split(":").map(Number);
+  const total = h * 60 + m + durationMin;
+  const dayOffset = Math.floor(total / 1440);
+  const mins = ((total % 1440) + 1440) % 1440;
+  const endDateISO = dayOffset
+    ? toISODate(addDays(parseISODate(isoDate), dayOffset))
+    : isoDate;
+  const hh = String(Math.floor(mins / 60)).padStart(2, "0");
+  const mm = String(mins % 60).padStart(2, "0");
+  return { endDateISO, endTimeHHMM: `${hh}:${mm}` };
+}
+
 function buildNotionProperties(
   s: PlannedSession,
   schema: NotionSchemaProps | null = null
 ) {
   const time = s.scheduled_time ? s.scheduled_time.slice(0, 5) : null;
+  const dur =
+    s.target_duration_min && s.target_duration_min > 0
+      ? s.target_duration_min
+      : 60;
+  const endInfo = time ? computeEndDateTime(s.scheduled_date, time, dur) : null;
+  const timeRange = time && endInfo ? `${time} – ${endInfo.endTimeHHMM}` : time;
   const discLabel = DISCIPLINE_CONFIG[s.discipline].label;
   const statusLabel = SESSION_STATUS_CONFIG[s.status].label;
-  const titleWithTime = time ? `${time} · ${s.title}` : s.title;
-  const dateObj = time
-    ? {
-        start: `${s.scheduled_date}T${time}:00`,
-        time_zone: "America/Bogota",
-      }
-    : { start: s.scheduled_date };
+  const titleWithTime = timeRange ? `${timeRange} | ${s.title}` : s.title;
+  const dateObj =
+    time && endInfo
+      ? {
+          start: `${s.scheduled_date}T${time}:00`,
+          end: `${endInfo.endDateISO}T${endInfo.endTimeHHMM}:00`,
+          time_zone: "America/Bogota",
+        }
+      : { start: s.scheduled_date };
 
   if (!schema) {
     return {
@@ -441,7 +466,12 @@ function buildNotionProperties(
     properties[dateProp.name] = { date: dateObj };
   }
 
-  setFlexibleNotionField(properties, schema, ["Hora", "Time", "Horario"], time ?? "");
+  setFlexibleNotionField(
+    properties,
+    schema,
+    ["Hora", "Time", "Horario"],
+    timeRange ?? ""
+  );
   setFlexibleNotionField(
     properties,
     schema,
@@ -728,6 +758,7 @@ export async function exportPlannedSessionsForNotion(): Promise<
     const headers = [
       "Name",
       "Date",
+      "End Date",
       "Hora",
       "Disciplina",
       "Duración",
@@ -737,9 +768,9 @@ export async function exportPlannedSessionsForNotion(): Promise<
     ];
     const csvRows: string[] = [headers.join(",")];
     const mdLines: string[] = [
-      "# Plan Fase 1 · Base Híbrida (Sin Natación) — Brayan Sandoval",
+      "# Horario Maestro de Vacaciones (Triatlón 5150 + Ciberseguridad + Inglés) — Brayan Sandoval",
       "",
-      "**Vigencia:** `2026-11-30` al `2027-01-24` (8 semanas · 96 sesiones)",
+      "**Vigencia:** `2026-11-30` al `2027-01-24` (8 semanas · 184 bloques)",
       "",
       "| Name | Date | Hora | Disciplina | Duración | RPE | Detalle / Rutina | Estado |",
       "| --- | --- | --- | --- | --- | --- | --- | --- |",
@@ -747,10 +778,17 @@ export async function exportPlannedSessionsForNotion(): Promise<
 
     for (const s of sessions) {
       const time = s.scheduled_time ? s.scheduled_time.slice(0, 5) : "06:00";
+      const dur =
+        s.target_duration_min && s.target_duration_min > 0
+          ? s.target_duration_min
+          : 60;
+      const endInfo = computeEndDateTime(s.scheduled_date, time, dur);
+      const timeRange = `${time} – ${endInfo.endTimeHHMM}`;
       const discLabel = DISCIPLINE_CONFIG[s.discipline].label;
       const statusLabel = SESSION_STATUS_CONFIG[s.status].label;
-      const nameCol = `${time} · ${s.title}`;
+      const nameCol = `${timeRange} | ${s.title}`;
       const dateCol = `${s.scheduled_date}T${time}:00-05:00`;
+      const endDateCol = `${endInfo.endDateISO}T${endInfo.endTimeHHMM}:00-05:00`;
       const durCol = s.target_duration_min != null ? `${s.target_duration_min} min` : "";
       const rpeCol = s.target_rpe != null ? String(s.target_rpe) : "";
       const detailCol = s.notes ?? "";
@@ -759,7 +797,8 @@ export async function exportPlannedSessionsForNotion(): Promise<
         [
           escapeCsvCell(nameCol),
           escapeCsvCell(dateCol),
-          escapeCsvCell(time),
+          escapeCsvCell(endDateCol),
+          escapeCsvCell(timeRange),
           escapeCsvCell(discLabel),
           escapeCsvCell(durCol),
           escapeCsvCell(rpeCol),
@@ -770,7 +809,7 @@ export async function exportPlannedSessionsForNotion(): Promise<
 
       const safeMd = (txt: string) => txt.replace(/\|/g, "·").replace(/\r?\n/g, " ");
       mdLines.push(
-        `| ${safeMd(nameCol)} | ${s.scheduled_date} ${time} | ${time} | ${discLabel} | ${durCol} | ${rpeCol} | ${safeMd(detailCol)} | ${statusLabel} |`
+        `| ${safeMd(nameCol)} | ${s.scheduled_date} ${timeRange} | ${timeRange} | ${discLabel} | ${durCol} | ${rpeCol} | ${safeMd(detailCol)} | ${statusLabel} |`
       );
     }
 

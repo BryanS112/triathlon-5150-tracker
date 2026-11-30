@@ -76,43 +76,113 @@ function addDaysISO(baseISO, daysToAdd) {
   return `${yy}-${mm}-${dd}`;
 }
 
+function computeEndDateTime(isoDate, timeHHMM, durationMin) {
+  const [h, m] = timeHHMM.split(":").map(Number);
+  const total = h * 60 + m + durationMin;
+  const dayOffset = Math.floor(total / 1440);
+  const mins = ((total % 1440) + 1440) % 1440;
+  const endDateISO = dayOffset ? addDaysISO(isoDate, dayOffset) : isoDate;
+  const hh = String(Math.floor(mins / 60)).padStart(2, "0");
+  const mm = String(mins % 60).padStart(2, "0");
+  return { endDateISO, endTimeHHMM: `${hh}:${mm}` };
+}
+
+function escapeCsvCell(value) {
+  const normalized = String(value ?? "").replace(/\r?\n/g, " ");
+  if (/[",\n;]/.test(normalized)) {
+    return `"${normalized.replace(/"/g, '""')}"`;
+  }
+  return normalized;
+}
+
+const DISCIPLINE_LABELS = {
+  run: "Carrera",
+  bike: "Ciclismo",
+  swim: "Natación",
+  gym: "Gimnasio",
+  brick: "Brick / Combinado",
+  study: "Estudio",
+  rest: "Descanso",
+};
+
 const WEEKLY_TEMPLATE = [
   // Lunes (offset 0)
   {
     dayOffset: 0,
     scheduled_time: "06:00",
     discipline: "run",
-    title: "Carrera Z2 (35-45 min · RPE 3-4)",
-    target_duration_min: 40,
+    title: "🏃 Entreno AM · Carrera Z2",
+    target_duration_min: 60,
     target_rpe: 3.5,
     notes:
-      "Carrera fácil en Zona 2 (35-45 min, RPE 3-4). Mantener ritmo conversacional antes de torso para bajo conflicto.",
+      "35-45 min · RPE 3-4. Trote continuo conversacional (ritmo suave) antes de torso para bajo conflicto.",
+  },
+  {
+    dayOffset: 0,
+    scheduled_time: "08:30",
+    discipline: "study",
+    title: "🔐 Estudio · Curso de Ciberseguridad",
+    target_duration_min: 150,
+    target_rpe: null,
+    notes:
+      "Bloque 1 (2.5 h): Teoría, arquitectura de redes/seguridad y toma de notas estructuradas.",
+  },
+  {
+    dayOffset: 0,
+    scheduled_time: "14:30",
+    discipline: "study",
+    title: "🇬🇧 Estudio · Inglés",
+    target_duration_min: 90,
+    target_rpe: null,
+    notes:
+      "Bloque 1 (1.5 h): Listening activo, vocabulario técnico y gramática.",
   },
   {
     dayOffset: 0,
     scheduled_time: "18:00",
     discipline: "gym",
-    title: "Gimnasio · Push",
-    target_duration_min: 75,
+    title: "🏋️ Entreno PM · Gimnasio Push",
+    target_duration_min: 90,
     target_rpe: 7,
-    notes: "10-16 series semanales por grupo de torso con RIR 1-2.",
+    notes:
+      "Pecho, hombro y tríceps (10-16 series semanales por grupo, RIR 1-2).",
   },
   // Martes (offset 1)
   {
     dayOffset: 1,
     scheduled_time: "06:00",
     discipline: "bike",
-    title: "Bici Evolution Pro Z2 (45-60 min · 80-95 RPM)",
-    target_duration_min: 50,
+    title: "🚴 Entreno AM · Bici Evolution Pro Z2",
+    target_duration_min: 60,
     target_rpe: 3.5,
     notes:
-      "Bici indoor Evolution Pro en Z2 (45-60 min, RPE 3-4, cadencia 80-95 RPM) antes de pierna pesada.",
+      "45-60 min · RPE 3-4 · 80-95 RPM. Cadencia fluida en Zona 2 antes de pierna pesada.",
+  },
+  {
+    dayOffset: 1,
+    scheduled_time: "08:30",
+    discipline: "study",
+    title: "🔐 Estudio · Curso de Ciberseguridad",
+    target_duration_min: 150,
+    target_rpe: null,
+    notes:
+      "Bloque 2 (2.5 h): Laboratorios prácticos, análisis de vulnerabilidades y ejercicios.",
+  },
+  {
+    dayOffset: 1,
+    scheduled_time: "14:30",
+    discipline: "study",
+    title: "🇬🇧 Estudio · Inglés",
+    target_duration_min: 90,
+    target_rpe: null,
+    notes:
+      "Bloque 2 (1.5 h): Speaking (shadowing / práctica oral) y lectura técnica.",
   },
   {
     dayOffset: 1,
     scheduled_time: "18:00",
     discipline: "gym",
-    title: "Gimnasio · Legs A (Carga Global)",
+    title: "🏋️ Entreno PM · Gimnasio Legs A (Carga Global)",
     target_duration_min: 90,
     target_rpe: 8,
     notes:
@@ -123,38 +193,79 @@ const WEEKLY_TEMPLATE = [
     dayOffset: 2,
     scheduled_time: "06:00",
     discipline: "run",
-    title: "Carrera Z2 (30-40 min · RPE 3-4)",
-    target_duration_min: 35,
+    title: "🏃 Entreno AM · Carrera Z2",
+    target_duration_min: 60,
     target_rpe: 3.5,
     notes:
-      "Carrera continua suave en Zona 2 (30-40 min, RPE 3-4). Sin pierna pesada hoy.",
+      "30-40 min · RPE 3-4. Carrera continua suave. Sin pierna pesada hoy.",
+  },
+  {
+    dayOffset: 2,
+    scheduled_time: "08:30",
+    discipline: "study",
+    title: "🔐 Estudio · Curso de Ciberseguridad",
+    target_duration_min: 150,
+    target_rpe: null,
+    notes:
+      "Bloque 3 (2.5 h): Criptografía / Seguridad ofensiva-defensiva y práctica guiada.",
+  },
+  {
+    dayOffset: 2,
+    scheduled_time: "14:30",
+    discipline: "study",
+    title: "🇬🇧 Estudio · Inglés",
+    target_duration_min: 90,
+    target_rpe: null,
+    notes:
+      "Bloque 3 (1.5 h): Writing (redacción técnica/ensayos cortos) y revisión de errores.",
   },
   {
     dayOffset: 2,
     scheduled_time: "18:00",
     discipline: "gym",
-    title: "Gimnasio · Pull",
-    target_duration_min: 75,
+    title: "🏋️ Entreno PM · Gimnasio Pull",
+    target_duration_min: 90,
     target_rpe: 7,
-    notes: "10-16 series semanales por grupo de torso con RIR 1-2.",
+    notes:
+      "Espalda, bíceps y deltoide posterior (10-16 series semanales por grupo, RIR 1-2).",
   },
   // Jueves (offset 3)
   {
     dayOffset: 3,
     scheduled_time: "06:00",
     discipline: "bike",
-    title: "Bici Evolution Pro Z2 (45-60 min)",
-    target_duration_min: 50,
+    title: "🚴 Entreno AM · Bici Evolution Pro Z2",
+    target_duration_min: 60,
     target_rpe: 3.5,
     notes:
-      "Bici indoor Evolution Pro en Z2 (45-60 min, RPE 3-4), cadencia cómoda sin esfuerzo máximo.",
+      "45-60 min · RPE 3-4. Cadencia cómoda sin esfuerzo máximo.",
+  },
+  {
+    dayOffset: 3,
+    scheduled_time: "08:30",
+    discipline: "study",
+    title: "🔐 Estudio · Curso de Ciberseguridad",
+    target_duration_min: 150,
+    target_rpe: null,
+    notes:
+      "Bloque 4 (2.5 h): Retos prácticos / CTF / resolución de laboratorios.",
+  },
+  {
+    dayOffset: 3,
+    scheduled_time: "14:30",
+    discipline: "study",
+    title: "🇬🇧 Estudio · Inglés",
+    target_duration_min: 90,
+    target_rpe: null,
+    notes:
+      "Bloque 4 (1.5 h): Simulacro tipo Duolingo English Test (comprensión auditiva, lectura y producción oral).",
   },
   {
     dayOffset: 3,
     scheduled_time: "18:00",
     discipline: "gym",
-    title: "Gimnasio · Lower B (Unilateral y Tendones)",
-    target_duration_min: 85,
+    title: "🏋️ Entreno PM · Gimnasio Lower B (Unilateral y Tendones)",
+    target_duration_min: 90,
     target_rpe: 7.5,
     notes:
       "1) Movilidad rodilla/tobillo 2x10/lado (RPE 4) | 2) Poliquin step-up/step-down 2x10/pierna (RPE 5-6) | 3) Tibialis raises 2x15 (RPE 4-5) | 4) Prensa unilateral 3x8-10/pierna (RIR 1-2) | 5) Hip thrust 2x8-10 (RIR 2) | 6) Zancadas inversas 2x8-10/pierna (RIR 2) | 7) Desplante isométrico puntas de pies 2x25-30s/lado (RPE 7-8) | 8) Talones sentado sóleo 2x12-15 (RIR 1-2) | 9) Flexores cadera peso en pie 2x12-15/pierna (RIR 1-2) | 10) Superserie aducción + abducción 2x12-15 (RIR 1-2) | 11) Plancha Copenhague 2x20-25s/lado (RPE 7).",
@@ -164,41 +275,73 @@ const WEEKLY_TEMPLATE = [
     dayOffset: 4,
     scheduled_time: "06:00",
     discipline: "bike",
-    title: "Bici Evolution Pro Calidad (6-8x3 min RPE 7-8)",
-    target_duration_min: 55,
+    title: "🚴 Entreno AM · Bici Evolution Pro Calidad",
+    target_duration_min: 60,
     target_rpe: 7.5,
     notes:
       "Calentamiento 10 min suave + 6-8 bloques de 3 min a RPE 7-8 con pausa de 2 min suave + 10 min enfriamiento. Día intenso de bici sin pierna pesada.",
   },
   {
     dayOffset: 4,
+    scheduled_time: "08:30",
+    discipline: "study",
+    title: "🔐 Estudio · Curso de Ciberseguridad",
+    target_duration_min: 150,
+    target_rpe: null,
+    notes:
+      "Bloque 5 (2.5 h): Repaso semanal, documentación en Notion y proyecto práctico.",
+  },
+  {
+    dayOffset: 4,
+    scheduled_time: "14:30",
+    discipline: "study",
+    title: "🇬🇧 Estudio · Inglés",
+    target_duration_min: 90,
+    target_rpe: null,
+    notes:
+      "Bloque 5 (1.5 h): Conversación / inmersión (podcasts o videos técnicos en inglés sin subtítulos en español).",
+  },
+  {
+    dayOffset: 4,
     scheduled_time: "18:00",
     discipline: "gym",
-    title: "Gimnasio · Upper",
-    target_duration_min: 75,
+    title: "🏋️ Entreno PM · Gimnasio Upper",
+    target_duration_min: 90,
     target_rpe: 7,
-    notes: "Torso completo (10-16 series semanales por grupo con RIR 1-2).",
+    notes:
+      "Torso completo (10-16 series semanales por grupo, RIR 1-2).",
   },
   // Sábado (offset 5)
   {
     dayOffset: 5,
     scheduled_time: "06:00",
     discipline: "brick",
-    title: "Brick · Bici Z2 (90-120 min) + Trote (10-15 min)",
-    target_duration_min: 115,
+    title: "🚴🏃 Entreno AM · Brick (Bici Z2 + Trote)",
+    target_duration_min: 135,
     target_rpe: 5,
     notes:
       "Tirada larga en Evolution Pro Z2 (90-120 min, RPE 3-4) seguida inmediatamente de trote corto y fácil de transición (10-15 min).",
   },
+  {
+    dayOffset: 5,
+    scheduled_time: "10:00",
+    discipline: "study",
+    title: "🔐🇬🇧 Repaso Semanal · Ciberseguridad + Inglés",
+    target_duration_min: 90,
+    target_rpe: null,
+    notes:
+      "Consolidación ligera de apuntes de la semana (1.5 h). Tarde libre y sin gimnasio.",
+  },
   // Domingo (offset 6)
   {
     dayOffset: 6,
-    scheduled_time: "08:00",
+    scheduled_time: "09:00",
     discipline: "rest",
-    title: "Descanso Total / Movilidad",
-    target_duration_min: 30,
+    title: "🧘 Descanso Total / Movilidad",
+    target_duration_min: 60,
     target_rpe: 1,
-    notes: "Recuperación completa o caminata/movilidad suave. Sin gimnasio.",
+    notes:
+      "Recuperación completa, movilidad articular suave y revisión del semáforo semanal (sueño, fatiga, tobillo/tibia). Sin gimnasio.",
   },
 ];
 
@@ -206,7 +349,7 @@ const PHASE_NAME = "Fase 1 · Base Híbrida (Sin Natación)";
 const PHASE_START = "2026-11-30";
 const PHASE_END = "2027-01-24";
 const PHASE_OBJECTIVE =
-  "Base aeróbica Z2 en carrera y ciclismo Evolution Pro + fuerza híbrida estructurada (Push, Legs A, Pull, Lower B, Upper) y Brick sabatino (8 semanas, sin natación).";
+  "Horario maestro de vacaciones (8 semanas): Base aeróbica Z2 en carrera y ciclismo Evolution Pro + fuerza híbrida (Push, Legs A, Pull, Lower B, Upper) + Brick sabatino + Curso de Ciberseguridad e Inglés.";
 
 const DEFAULT_ATHLETE_ID = "00000000-0000-4000-8000-000000005150";
 const DEFAULT_ATHLETE_EMAIL = "brayan.sandoval@local.5150";
@@ -229,11 +372,19 @@ async function main() {
   });
 
   try {
-    // 1. Permitir RPE decimal (3.5, 7.5) en planned_sessions
+    // 1. Permitir RPE decimal (3.5, 7.5) y disciplina 'study' en planned_sessions
     await sql.unsafe(`
       alter table public.planned_sessions
       alter column target_rpe type numeric(3,1)
       using target_rpe::numeric(3,1);
+    `);
+
+    await sql.unsafe(`
+      alter table public.planned_sessions
+      drop constraint if exists planned_sessions_discipline_check;
+      alter table public.planned_sessions
+      add constraint planned_sessions_discipline_check
+      check (discipline in ('run', 'bike', 'swim', 'gym', 'brick', 'study', 'rest'));
     `);
 
     // 2. Resolver el atleta único (Brayan Sandoval)
@@ -322,7 +473,7 @@ async function main() {
       phaseId = inserted[0].id;
     }
 
-    // 4. Construir las 96 sesiones de las 8 semanas (2026-11-30 a 2027-01-24)
+    // 4. Construir los 184 bloques de las 8 semanas (2026-11-30 a 2027-01-24)
     const targetSessions = [];
     for (let week = 0; week < 8; week++) {
       for (const item of WEEKLY_TEMPLATE) {
@@ -330,6 +481,7 @@ async function main() {
         targetSessions.push({
           scheduled_date: dateISO,
           scheduled_time: `${item.scheduled_time}:00`,
+          time_hhmm: item.scheduled_time,
           discipline: item.discipline,
           title: item.title,
           target_duration_min: item.target_duration_min,
@@ -414,7 +566,61 @@ async function main() {
       }
     }
 
-    // 5. Asegurar token de calendario .ics para iPhone
+    // 5. Generar archivo CSV estático en public/plan-maestro-notion-calendar.csv
+    const csvHeaders = [
+      "Name",
+      "Date",
+      "End Date",
+      "Hora",
+      "Disciplina",
+      "Duración",
+      "RPE",
+      "Detalle / Rutina",
+      "Estado",
+    ];
+    const csvRows = [csvHeaders.join(",")];
+    for (const s of targetSessions) {
+      const endInfo = computeEndDateTime(
+        s.scheduled_date,
+        s.time_hhmm,
+        s.target_duration_min
+      );
+      const timeRange = `${s.time_hhmm} – ${endInfo.endTimeHHMM}`;
+      const discLabel = DISCIPLINE_LABELS[s.discipline] || s.discipline;
+      const nameCol = `${timeRange} | ${s.title}`;
+      const dateCol = `${s.scheduled_date}T${s.time_hhmm}:00-05:00`;
+      const endDateCol = `${endInfo.endDateISO}T${endInfo.endTimeHHMM}:00-05:00`;
+      const durCol =
+        s.target_duration_min != null ? `${s.target_duration_min} min` : "";
+      const rpeCol = s.target_rpe != null ? String(s.target_rpe) : "";
+
+      csvRows.push(
+        [
+          escapeCsvCell(nameCol),
+          escapeCsvCell(dateCol),
+          escapeCsvCell(endDateCol),
+          escapeCsvCell(timeRange),
+          escapeCsvCell(discLabel),
+          escapeCsvCell(durCol),
+          escapeCsvCell(rpeCol),
+          escapeCsvCell(s.notes),
+          escapeCsvCell("Planificado"),
+        ].join(",")
+      );
+    }
+
+    const publicCsvPath = path.join(
+      ROOT_DIR,
+      "public",
+      "plan-maestro-notion-calendar.csv"
+    );
+    fs.writeFileSync(
+      publicCsvPath,
+      "\uFEFF" + csvRows.join("\r\n"),
+      "utf8"
+    );
+
+    // 6. Asegurar token de calendario .ics para iPhone
     const existingIcs = await sql`
       select config->>'ics_token' as ics_token
       from public.integration_connections
@@ -457,13 +663,18 @@ async function main() {
     }
 
     console.log(`✓ Atleta ID: ${userId}`);
-    console.log(`✓ Fase activa: ${PHASE_NAME} (${PHASE_START} -> ${PHASE_END}) [id=${phaseId}]`);
     console.log(
-      `✓ Sesiones Fase 1 (8 semanas): ${insertedCount} insertadas, ${updatedCount} actualizadas (total ${targetSessions.length})`
+      `✓ Fase activa: ${PHASE_NAME} (${PHASE_START} -> ${PHASE_END}) [id=${phaseId}]`
     );
+    console.log(
+      `✓ Horario Maestro (8 semanas): ${insertedCount} insertadas, ${updatedCount} actualizadas (total ${targetSessions.length} bloques)`
+    );
+    console.log(`✓ CSV exportado: ${publicCsvPath}`);
     console.log(`✓ Token ICS: ${icsToken}`);
     for (const ip of lanIps) {
-      console.log(`✓ URL iPhone (${ip}): http://${ip}:3000/api/calendar/ics?token=${icsToken}`);
+      console.log(
+        `✓ URL iPhone (${ip}): http://${ip}:3000/api/calendar/ics?token=${icsToken}`
+      );
     }
   } finally {
     await sql.end();

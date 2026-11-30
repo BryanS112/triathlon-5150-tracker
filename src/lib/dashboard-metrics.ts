@@ -136,7 +136,10 @@ export function buildPlannedVsActualWeek(
   plannedThisWeek: PlannedSession[]
 ): PlannedVsActualWeek {
   const actionablePlanned = plannedThisWeek.filter(
-    (s) => s.discipline !== "rest" && s.status !== "rescheduled"
+    (s) =>
+      s.discipline !== "rest" &&
+      s.discipline !== "study" &&
+      s.status !== "rescheduled"
   );
 
   const plannedSessionsCount = actionablePlanned.length;

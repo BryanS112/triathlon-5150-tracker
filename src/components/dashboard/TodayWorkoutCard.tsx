@@ -26,7 +26,11 @@ function detailHrefForDiscipline(discipline: Discipline): {
   href: string;
   label: string;
 } {
-  if (discipline === "gym" || discipline === "rest") {
+  if (
+    discipline === "gym" ||
+    discipline === "rest" ||
+    discipline === "study"
+  ) {
     return { href: "/calendar", label: "Ver en Calendario" };
   }
   return { href: "/endurance", label: "Abrir Resistencia" };
@@ -134,7 +138,9 @@ export function TodayWorkoutCard({
             <span>
               {session.discipline === "rest"
                 ? "Confirmar descanso"
-                : "Registrar y completar"}
+                : session.discipline === "study"
+                  ? "Confirmar estudio"
+                  : "Registrar y completar"}
             </span>
           </Button>
         ) : (

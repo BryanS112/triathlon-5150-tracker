@@ -63,6 +63,16 @@ function utcStamp(d: Date): string {
   return d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 }
 
+function formatEndTime(time: string, addMinutes: number): { endDateOffset: number; endTime: string } {
+  const [h, m] = time.split(":").map(Number);
+  const total = h * 60 + m + addMinutes;
+  const dayOffset = Math.floor(total / 1440);
+  const mins = ((total % 1440) + 1440) % 1440;
+  const hh = String(Math.floor(mins / 60)).padStart(2, "0");
+  const mm = String(mins % 60).padStart(2, "0");
+  return { endDateOffset: dayOffset, endTime: `${hh}:${mm}` };
+}
+
 function buildCalendar(sessions: PlannedSession[]): string {
   const stamp = utcStamp(new Date());
   const lines: string[] = [
@@ -71,7 +81,7 @@ function buildCalendar(sessions: PlannedSession[]): string {
     "PRODID:-//5150 Tracker//Calendario//ES",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
-    "X-WR-CALNAME:5150 Tracker",
+    "X-WR-CALNAME:5150 Tracker · Horario Maestro",
     `X-WR-TIMEZONE:${TZID}`,
     "BEGIN:VTIMEZONE",
     `TZID:${TZID}`,
@@ -88,12 +98,15 @@ function buildCalendar(sessions: PlannedSession[]): string {
     const disc = DISCIPLINE_CONFIG[s.discipline];
     const status = SESSION_STATUS_CONFIG[s.status];
     const time = s.scheduled_time ? s.scheduled_time.slice(0, 5) : null;
-    const summaryText = time ? `${time} · ${s.title}` : `${disc.label}: ${s.title}`;
+    const dur = s.target_duration_min && s.target_duration_min > 0 ? s.target_duration_min : 60;
+    const endTimeInfo = time ? formatEndTime(time, dur) : null;
+    const timeRangeLabel = time && endTimeInfo ? `${time} – ${endTimeInfo.endTime}` : time;
+    const summaryText = time ? s.title : `${disc.label}: ${s.title}`;
     const descParts = [
-      s.notes ? `Rutina / Prescripción:\n${s.notes}` : "",
-      `Disciplina: ${disc.label}`,
-      time ? `Horario: ${time} (${TZID})` : "",
-      s.target_duration_min ? `Duración objetivo: ${s.target_duration_min} min` : "",
+      s.notes ? `Detalle / Rutina:\n${s.notes}` : "",
+      `Categoría: ${disc.label}`,
+      timeRangeLabel ? `Horario: ${timeRangeLabel} (${TZID})` : "",
+      s.target_duration_min ? `Duración: ${s.target_duration_min} min` : "",
       s.target_distance_km
         ? `Distancia objetivo: ${Number(s.target_distance_km).toFixed(2)} km`
         : "",
@@ -105,10 +118,10 @@ function buildCalendar(sessions: PlannedSession[]): string {
     lines.push(`UID:${escapeText(s.id)}@5150-tracker`);
     lines.push(`DTSTAMP:${stamp}`);
     lines.push(`SUMMARY:${escapeText(summaryText)}`);
+    lines.push(`CATEGORIES:${escapeText(disc.label)}`);
     lines.push(`DESCRIPTION:${escapeText(descParts.join("\n"))}`);
 
     if (time) {
-      const dur = s.target_duration_min && s.target_duration_min > 0 ? s.target_duration_min : 60;
       lines.push(`DTSTART;TZID=${TZID}:${localDateTime(s.scheduled_date, time)}`);
       lines.push(`DTEND;TZID=${TZID}:${localDateTime(s.scheduled_date, time, dur)}`);
     } else {

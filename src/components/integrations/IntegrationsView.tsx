@@ -168,8 +168,8 @@ export function IntegrationsView(props: IntegrationsViewProps) {
           : "text/markdown;charset=utf-8;";
       const filename =
         format === "csv"
-          ? "plan-fase1-notion-calendar.csv"
-          : "plan-fase1-notion.md";
+          ? "plan-maestro-notion-calendar.csv"
+          : "plan-maestro-notion.md";
 
       const blob = new Blob([content], { type: mime });
       const url = URL.createObjectURL(blob);
@@ -182,7 +182,7 @@ export function IntegrationsView(props: IntegrationsViewProps) {
       URL.revokeObjectURL(url);
 
       setNotionStatusMsg(
-        `Archivo ${filename} descargado (${res.data.count} sesiones con horario 06:00/18:00 y rutina completa).`
+        `Archivo ${filename} descargado (${res.data.count} bloques con horario de inicio/fin en America/Bogota, entrenamientos 5150, Ciberseguridad e Inglés).`
       );
     });
   };
@@ -305,7 +305,7 @@ export function IntegrationsView(props: IntegrationsViewProps) {
           <CardHeader
             icon={CalendarDays}
             title="Calendario iPhone y Google (.ics)"
-            description="Suscribe tu plan de doble jornada (06:00 y 18:00, America/Bogota) en el Calendario de tu iPhone o Google Calendar."
+            description="Suscribe tu horario maestro (entrenamientos 5150, Ciberseguridad e Inglés en America/Bogota) en el Calendario de tu iPhone o Google Calendar."
             connected={Boolean(props.icsUrl)}
           />
 
@@ -480,9 +480,17 @@ export function IntegrationsView(props: IntegrationsViewProps) {
               Exportación directa para Notion / Notion Calendar (sin API token)
             </p>
             <p className="text-[11px] text-muted-foreground">
-              Descarga las 8 semanas con columnas{" "}
-              <code>Name, Date, Hora, Disciplina, Duración, RPE, Detalle / Rutina, Estado</code>{" "}
-              listas para importar en Notion con <em>Import → CSV</em> o <em>Markdown</em>.
+              Descarga las 8 semanas (`plan-maestro-notion-calendar.csv`) con columnas{" "}
+              <code>Name, Date, End Date, Hora, Disciplina, Duración, RPE, Detalle / Rutina, Estado</code>{" "}
+              (incluyendo Entrenos 5150, Ciberseguridad e Inglés) listas para importar en Notion con <em>Import → CSV</em> o <em>Markdown</em>, o descárgalo directo desde{" "}
+              <a
+                href="/plan-maestro-notion-calendar.csv"
+                download="plan-maestro-notion-calendar.csv"
+                className="font-medium text-primary underline underline-offset-4"
+              >
+                /plan-maestro-notion-calendar.csv
+              </a>
+              .
             </p>
             <div className="flex flex-wrap gap-2 pt-1">
               <Button

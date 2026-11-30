@@ -1,6 +1,6 @@
-export type Discipline = "run" | "bike" | "swim" | "gym" | "brick" | "rest";
+export type Discipline = "run" | "bike" | "swim" | "gym" | "brick" | "study" | "rest";
 
-export type ActivityDiscipline = Exclude<Discipline, "rest">;
+export type ActivityDiscipline = Exclude<Discipline, "rest" | "study">;
 
 export type SessionStatus =
   | "planned"

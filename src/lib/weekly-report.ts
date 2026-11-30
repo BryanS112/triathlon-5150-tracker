@@ -270,7 +270,10 @@ export function compileWeeklyReportSummary(input: WeeklyReportInput): WeeklyRepo
   // ---- Cumplimiento de sesiones planificadas ----
   const restDaysPlanned = input.plannedSessions.filter((s) => s.discipline === "rest").length;
   const actionablePlanned = input.plannedSessions.filter(
-    (s) => s.discipline !== "rest" && s.status !== "rescheduled"
+    (s) =>
+      s.discipline !== "rest" &&
+      s.discipline !== "study" &&
+      s.status !== "rescheduled"
   );
   const completedCount = actionablePlanned.filter((s) => s.status === "completed").length;
   const partialCount = actionablePlanned.filter((s) => s.status === "partial").length;

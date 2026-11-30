@@ -86,7 +86,10 @@ async function ShellChrome() {
   const recovery = computeRecoverySummary(latestWellness);
 
   const activePlanned = weekPlanned.filter(
-    (s) => s.discipline !== "rest" && s.status !== "rescheduled"
+    (s) =>
+      s.discipline !== "rest" &&
+      s.discipline !== "study" &&
+      s.status !== "rescheduled"
   );
   const completedCount = activePlanned.filter(
     (s) => s.status === "completed"

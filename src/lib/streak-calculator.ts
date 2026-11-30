@@ -61,15 +61,22 @@ export function evaluateDayStatus(
   const completedFromPlan = daySessions.filter(
     (s) =>
       s.discipline !== "rest" &&
+      s.discipline !== "study" &&
       (s.status === "completed" || s.status === "partial")
   ).length;
   const completedCount = dayActivities.length + completedFromPlan;
 
   const activePlanned = daySessions.filter(
-    (s) => s.discipline !== "rest" && s.status !== "rescheduled"
+    (s) =>
+      s.discipline !== "rest" &&
+      s.discipline !== "study" &&
+      s.status !== "rescheduled"
   );
   const hasRestPlanned = daySessions.some(
-    (s) => s.discipline === "rest" || s.status === "rescheduled"
+    (s) =>
+      s.discipline === "rest" ||
+      s.discipline === "study" ||
+      s.status === "rescheduled"
   );
 
   if (completedCount > 0) {

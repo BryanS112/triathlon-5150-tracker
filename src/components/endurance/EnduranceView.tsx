@@ -27,6 +27,13 @@ import {
 import { DISCIPLINE_CONFIG } from "@/lib/constants";
 import { formatShortDateES } from "@/lib/date-utils";
 import {
+  formatDistanceKm,
+  formatDurationWithSeconds,
+  formatPaceFromSeconds,
+  parseDecimalInput,
+  parsePaceInput,
+} from "@/lib/format-metrics";
+import {
   deleteEnduranceActivity,
   logEnduranceActivity,
   type BrickSegmentInput,
@@ -144,6 +151,7 @@ export function EnduranceView({
   // Campos específicos por disciplina
   const [durationSec, setDurationSec] = React.useState("");
   const [distanceKm, setDistanceKm] = React.useState("");
+  const [runPaceInput, setRunPaceInput] = React.useState("");
   const [swimMeters, setSwimMeters] = React.useState("");
   const [elevationGainM, setElevationGainM] = React.useState("");
   const [avgCadence, setAvgCadence] = React.useState("");
@@ -194,8 +202,8 @@ export function EnduranceView({
 
   const brickComputedDistanceKm = React.useMemo(() => {
     const toKm = (b: BrickBlockDraft) => {
-      const val = Number.parseFloat(b.distanceInput);
-      if (Number.isNaN(val) || val <= 0) return 0;
+      const val = parseDecimalInput(b.distanceInput);
+      if (val === null || val <= 0) return 0;
       return b.discipline === "swim" ? val / 1000 : val;
     };
     const total = toKm(brickBlock1) + toKm(brickBlock2);
@@ -207,54 +215,64 @@ export function EnduranceView({
       ? brickComputedDuration
       : Number.parseInt(durationMin, 10) || 0;
 
+  const effectiveDurationSec =
+    discipline !== "brick" && durationSec.trim() !== ""
+      ? Math.min(59, Math.max(0, Number.parseInt(durationSec, 10) || 0))
+      : 0;
+
+  const effectiveTotalSeconds =
+    effectiveDurationMin > 0
+      ? effectiveDurationMin * 60 + effectiveDurationSec
+      : 0;
+
   const effectiveDistanceKm = React.useMemo(() => {
     if (discipline === "brick") {
       return brickComputedDistanceKm > 0 ? brickComputedDistanceKm : null;
     }
     if (discipline === "swim") {
-      const m = Number.parseFloat(swimMeters);
-      return !Number.isNaN(m) && m > 0 ? Math.round((m / 1000) * 100) / 100 : null;
+      const m = parseDecimalInput(swimMeters);
+      return m !== null && m > 0 ? Math.round((m / 1000) * 100) / 100 : null;
     }
-    const km = Number.parseFloat(distanceKm);
-    return !Number.isNaN(km) && km > 0 ? km : null;
+    const km = parseDecimalInput(distanceKm);
+    return km !== null && km > 0 ? Math.round(km * 100) / 100 : null;
   }, [discipline, brickComputedDistanceKm, swimMeters, distanceKm]);
 
   // Vistas previas en vivo
   const parsedRpe = Number.parseInt(rpe, 10);
   const previewLoad =
-    effectiveDurationMin > 0 &&
+    effectiveTotalSeconds > 0 &&
     !Number.isNaN(parsedRpe) &&
     parsedRpe >= 1 &&
     parsedRpe <= 10
-      ? effectiveDurationMin * parsedRpe
+      ? Math.round((effectiveTotalSeconds / 60) * parsedRpe)
       : null;
 
   const liveRunPace =
     discipline === "run" &&
-    effectiveDurationMin > 0 &&
+    effectiveTotalSeconds > 0 &&
     effectiveDistanceKm &&
     effectiveDistanceKm > 0
-      ? formatPaceFromSec(
-          Math.round((effectiveDurationMin * 60) / effectiveDistanceKm),
+      ? formatPaceFromSeconds(
+          Math.round(effectiveTotalSeconds / effectiveDistanceKm),
           "/km"
         )
       : null;
 
   const liveBikeSpeed =
     discipline === "bike" &&
-    effectiveDurationMin > 0 &&
+    effectiveTotalSeconds > 0 &&
     effectiveDistanceKm &&
     effectiveDistanceKm > 0
-      ? `${(effectiveDistanceKm / (effectiveDurationMin / 60)).toFixed(1)} km/h`
+      ? `${(effectiveDistanceKm / (effectiveTotalSeconds / 3600)).toFixed(1)} km/h`
       : null;
 
   const liveSwimPace100m =
     discipline === "swim" &&
-    effectiveDurationMin > 0 &&
+    effectiveTotalSeconds > 0 &&
     effectiveDistanceKm &&
     effectiveDistanceKm > 0
-      ? formatPaceFromSec(
-          Math.round((effectiveDurationMin * 60) / (effectiveDistanceKm * 10)),
+      ? formatPaceFromSeconds(
+          Math.round(effectiveTotalSeconds / (effectiveDistanceKm * 10)),
           "/100m"
         )
       : null;
@@ -280,10 +298,10 @@ export function EnduranceView({
       return;
     }
 
-    if (discipline === "bike" && durationSec.trim() !== "") {
-      const secVal = Number.parseInt(durationSec.trim(), 10);
-      if (Number.isNaN(secVal) || secVal < 0 || secVal > 59) {
-        setErrorMessage("Los segundos adicionales deben estar entre 0 y 59.");
+    if (discipline !== "brick" && durationSec.trim() !== "") {
+      const secVal = Number(durationSec.trim());
+      if (!Number.isInteger(secVal) || secVal < 0 || secVal > 59) {
+        setErrorMessage("Los segundos adicionales deben estar entre 00 y 59.");
         return;
       }
     }
@@ -292,16 +310,26 @@ export function EnduranceView({
       (discipline === "run" || discipline === "bike") &&
       distanceKm.trim() !== ""
     ) {
-      const d = Number.parseFloat(distanceKm);
-      if (Number.isNaN(d) || d < 0 || d > 1000) {
+      const d = parseDecimalInput(distanceKm);
+      if (d === null || d < 0 || d > 1000) {
         setErrorMessage("La distancia debe estar entre 0 y 1000 km.");
         return;
       }
     }
 
+    let manualRunPaceSecKm: number | null = null;
+    if (discipline === "run" && runPaceInput.trim() !== "") {
+      const paceRes = parsePaceInput(runPaceInput);
+      if (!paceRes.ok) {
+        setErrorMessage(paceRes.error);
+        return;
+      }
+      manualRunPaceSecKm = paceRes.value;
+    }
+
     if (discipline === "swim" && swimMeters.trim() !== "") {
-      const m = Number.parseFloat(swimMeters);
-      if (Number.isNaN(m) || m < 0 || m > 50000) {
+      const m = parseDecimalInput(swimMeters);
+      if (m === null || m < 0 || m > 50000) {
         setErrorMessage("La distancia de natación debe estar entre 0 y 50,000 metros.");
         return;
       }
@@ -370,18 +398,16 @@ export function EnduranceView({
     try {
       const parsedMinInt = Number.parseInt(durationMin, 10) || 0;
       const parsedSecInt =
-        discipline === "bike" && durationSec.trim() !== ""
+        discipline !== "brick" && durationSec.trim() !== ""
           ? Math.min(59, Math.max(0, Number.parseInt(durationSec, 10) || 0))
           : null;
       const finalDurationMin =
-        discipline === "bike" ? Math.max(1, parsedMinInt) : effectiveDurationMin;
+        discipline === "brick" ? effectiveDurationMin : Math.max(1, parsedMinInt);
 
+      const rawSpeed =
+        discipline === "bike" ? parseDecimalInput(avgSpeedKmh) : null;
       const manualSpeed =
-        discipline === "bike" &&
-        avgSpeedKmh.trim() !== "" &&
-        !Number.isNaN(Number.parseFloat(avgSpeedKmh))
-          ? Math.round(Number.parseFloat(avgSpeedKmh) * 100) / 100
-          : null;
+        rawSpeed !== null ? Math.round(rawSpeed * 100) / 100 : null;
 
       const parsedCalories =
         discipline === "bike" &&
@@ -415,6 +441,7 @@ export function EnduranceView({
           elevationGainM.trim() !== ""
             ? Number.parseInt(elevationGainM, 10)
             : null,
+        avg_pace_sec_km: manualRunPaceSecKm,
         avg_speed_kmh: manualSpeed,
         avg_cadence:
           avgCadence.trim() !== "" ? Number.parseInt(avgCadence, 10) : null,
@@ -631,7 +658,7 @@ export function EnduranceView({
                   <Label htmlFor="endurance-duration">
                     {discipline === "bike"
                       ? "TIME · Min / Seg *"
-                      : "Duración (min) *"}
+                      : "Duración (min / seg) *"}
                   </Label>
                   <div className="flex items-center gap-1.5">
                     <Input
@@ -644,21 +671,19 @@ export function EnduranceView({
                       required
                       disabled={isSaving}
                     />
-                    {discipline === "bike" && (
-                      <Input
-                        id="endurance-duration-sec"
-                        type="number"
-                        min={0}
-                        max={59}
-                        step={1}
-                        aria-label="Segundos adicionales"
-                        placeholder="00 s"
-                        value={durationSec}
-                        onChange={(e) => setDurationSec(e.target.value)}
-                        disabled={isSaving}
-                        className="w-16 shrink-0"
-                      />
-                    )}
+                    <Input
+                      id="endurance-duration-sec"
+                      type="number"
+                      min={0}
+                      max={59}
+                      step={1}
+                      aria-label="Segundos adicionales"
+                      placeholder="00 s"
+                      value={durationSec}
+                      onChange={(e) => setDurationSec(e.target.value)}
+                      disabled={isSaving}
+                      className="w-16 shrink-0"
+                    />
                   </div>
                 </div>
               ) : (
@@ -688,19 +713,30 @@ export function EnduranceView({
 
           {/* SECCIÓN ESPECÍFICA: CARRERA */}
           {discipline === "run" && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-xl border border-border bg-muted/30 p-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 rounded-xl border border-border bg-muted/30 p-3.5">
               <div className="space-y-1.5">
                 <Label htmlFor="run-distance">Distancia (km)</Label>
                 <Input
                   id="run-distance"
-                  type="number"
+                  type="text"
                   inputMode="decimal"
-                  min={0}
-                  step={0.01}
-                  placeholder="8.0"
+                  placeholder="8.00"
                   value={distanceKm}
                   onChange={(e) => setDistanceKm(e.target.value)}
                   disabled={isSaving}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="run-pace">Ritmo (mm:ss /km)</Label>
+                <Input
+                  id="run-pace"
+                  type="text"
+                  inputMode="text"
+                  placeholder={liveRunPace ? `${liveRunPace} (auto)` : "5:25"}
+                  value={runPaceInput}
+                  onChange={(e) => setRunPaceInput(e.target.value)}
+                  disabled={isSaving}
+                  className="font-mono tabular-nums"
                 />
               </div>
               <div className="space-y-1.5">
@@ -753,11 +789,9 @@ export function EnduranceView({
                 <Label htmlFor="bike-distance">DIST · Distancia (km)</Label>
                 <Input
                   id="bike-distance"
-                  type="number"
+                  type="text"
                   inputMode="decimal"
-                  min={0}
-                  step={0.1}
-                  placeholder="22.5"
+                  placeholder="22.50"
                   value={distanceKm}
                   onChange={(e) => setDistanceKm(e.target.value)}
                   disabled={isSaving}
@@ -1362,11 +1396,8 @@ export function EnduranceView({
                     <span className="inline-flex items-center gap-1">
                       <Clock className="size-3.5" />
                       <strong className="text-foreground">
-                        {act.duration_sec != null && act.duration_sec > 0
-                          ? `${act.duration_min}:${String(act.duration_sec).padStart(2, "0")}`
-                          : act.duration_min}
-                      </strong>{" "}
-                      min
+                        {formatDurationWithSeconds(act.duration_min, act.duration_sec)}
+                      </strong>
                     </span>
 
                     {act.distance_km !== null && (
@@ -1375,7 +1406,7 @@ export function EnduranceView({
                         <strong className="text-foreground">
                           {act.discipline === "swim"
                             ? `${Math.round(Number(act.distance_km) * 1000)} m`
-                            : `${Number(act.distance_km)} km`}
+                            : formatDistanceKm(Number(act.distance_km))}
                         </strong>
                       </span>
                     )}

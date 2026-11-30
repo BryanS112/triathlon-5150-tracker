@@ -61,7 +61,7 @@ export function TodayWorkoutCard({
         `${Math.round(Number(session.target_distance_km) * 1000)} m`
       );
     } else {
-      keyDetails.push(`${Number(session.target_distance_km)} km`);
+      keyDetails.push(`${Number(session.target_distance_km).toFixed(2)} km`);
     }
   }
   if (session.target_rpe != null) {

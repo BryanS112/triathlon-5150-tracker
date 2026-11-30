@@ -3,9 +3,15 @@ import { ANKLE_STATUS_CONFIG } from "@/lib/wellness";
 import { PLAN_JSON_EXAMPLE } from "@/lib/plan-import";
 import {
   buildPlannedVsActualWeek,
+  computeActivitySrpe,
   formatMinutes,
   type PlannedVsActualWeek,
 } from "@/lib/dashboard-metrics";
+import {
+  formatDistanceKm,
+  formatDurationWithSeconds,
+  formatPaceFromSeconds,
+} from "@/lib/format-metrics";
 import { formatShortDateES } from "@/lib/date-utils";
 import type {
   AnkleStatus,
@@ -220,12 +226,9 @@ function avgOf(values: Array<number | null | undefined>): number | null {
   return round1(valid.reduce((a, b) => a + b, 0) / valid.length);
 }
 
-function formatRunPace(totalDurationMin: number, totalDistanceKm: number): string | null {
-  if (totalDistanceKm <= 0 || totalDurationMin <= 0) return null;
-  const secPerKm = Math.round((totalDurationMin * 60) / totalDistanceKm);
-  const m = Math.floor(secPerKm / 60);
-  const s = secPerKm % 60;
-  return `${m}:${String(s).padStart(2, "0")} /km`;
+function formatRunPaceFromSeconds(totalDurationSec: number, totalDistanceKm: number): string | null {
+  if (totalDistanceKm <= 0 || totalDurationSec <= 0) return null;
+  return formatPaceFromSeconds(Math.round(totalDurationSec / totalDistanceKm), "/km");
 }
 
 function daysBetweenISO(fromISO: string, toISO: string): number {
@@ -290,8 +293,19 @@ export function compileWeeklyReportSummary(input: WeeklyReportInput): WeeklyRepo
     segmentsByParent.set(act.parent_brick_id, list);
   }
 
-  const totalDurationMin = parents.reduce((acc, a) => acc + a.duration_min, 0);
-  const totalLoadSrpe = parents.reduce((acc, a) => acc + (a.session_load ?? 0), 0);
+  const sumDurationParts = (items: CompletedActivity[]) => {
+    const rawMin = items.reduce((acc, a) => acc + a.duration_min, 0);
+    const rawSec = items.reduce((acc, a) => acc + (a.duration_sec ?? 0), 0);
+    return {
+      minutes: rawMin + Math.floor(rawSec / 60),
+      extraSec: rawSec % 60,
+      totalSeconds: rawMin * 60 + rawSec,
+    };
+  };
+
+  const totalDur = sumDurationParts(parents);
+  const totalDurationMin = totalDur.minutes;
+  const totalLoadSrpe = parents.reduce((acc, a) => acc + computeActivitySrpe(a), 0);
 
   // Para volumen por disciplina usamos actividades no-brick (incluye segmentos de un brick)
   const nonBrick = input.completedActivities.filter((a) => a.discipline !== "brick");
@@ -301,11 +315,13 @@ export function compileWeeklyReportSummary(input: WeeklyReportInput): WeeklyRepo
   const gymParents = parents.filter((a) => a.discipline === "gym");
   const brickParents = parents.filter((a) => a.discipline === "brick");
 
-  const runDuration = runActs.reduce((acc, a) => acc + a.duration_min, 0);
+  const runDur = sumDurationParts(runActs);
+  const runDuration = runDur.minutes;
   const runDistance = round2(runActs.reduce((acc, a) => acc + Number(a.distance_km ?? 0), 0));
   const runElev = runActs.reduce((acc, a) => acc + Number(a.elevation_gain_m ?? 0), 0);
 
-  const bikeDuration = bikeActs.reduce((acc, a) => acc + a.duration_min, 0);
+  const bikeDur = sumDurationParts(bikeActs);
+  const bikeDuration = bikeDur.minutes;
   const bikeDistance = round2(bikeActs.reduce((acc, a) => acc + Number(a.distance_km ?? 0), 0));
   const bikeElev = bikeActs.reduce((acc, a) => acc + Number(a.elevation_gain_m ?? 0), 0);
   const byTypeKm: Record<BikeType, number> = { road: 0, mtb: 0, stationary: 0 };
@@ -314,7 +330,8 @@ export function compileWeeklyReportSummary(input: WeeklyReportInput): WeeklyRepo
     byTypeKm[key] = round2(byTypeKm[key] + Number(b.distance_km ?? 0));
   }
 
-  const swimDuration = swimActs.reduce((acc, a) => acc + a.duration_min, 0);
+  const swimDur = sumDurationParts(swimActs);
+  const swimDuration = swimDur.minutes;
   const swimMeters = Math.round(
     swimActs.reduce((acc, a) => acc + Number(a.distance_km ?? 0) * 1000, 0)
   );
@@ -533,14 +550,14 @@ export function compileWeeklyReportSummary(input: WeeklyReportInput): WeeklyRepo
     trainingLoadAndVolume: {
       totalSessions: parents.length,
       totalDurationMin,
-      totalDurationFormatted: formatMinutes(totalDurationMin),
+      totalDurationFormatted: formatMinutes(totalDur.minutes, totalDur.extraSec),
       totalLoadSrpe,
       run: {
         sessions: runActs.length,
         durationMin: runDuration,
         distanceKm: runDistance,
         elevationGainM: runElev,
-        avgPaceFormatted: formatRunPace(runDuration, runDistance),
+        avgPaceFormatted: formatRunPaceFromSeconds(runDur.totalSeconds, runDistance),
       },
       bike: {
         sessions: bikeActs.length,
@@ -569,7 +586,7 @@ export function compileWeeklyReportSummary(input: WeeklyReportInput): WeeklyRepo
           title: b.title,
           durationMin: b.duration_min,
           rpe: b.rpe,
-          loadSrpe: b.session_load ?? 0,
+          loadSrpe: computeActivitySrpe(b),
           segments: (segmentsByParent.get(b.id) ?? []).map((seg) => ({
             discipline: DISCIPLINE_CONFIG[seg.discipline].label,
             durationMin: seg.duration_min,
@@ -589,7 +606,7 @@ export function compileWeeklyReportSummary(input: WeeklyReportInput): WeeklyRepo
         caloriesKcal: a.calories_kcal ?? null,
         resistanceLevel: a.resistance_level ?? null,
         rpe: a.rpe,
-        loadSrpe: a.session_load ?? 0,
+        loadSrpe: computeActivitySrpe(a),
         avgHr: a.avg_hr,
         notes: a.notes,
       })),
@@ -668,7 +685,7 @@ export function buildWeeklyReportMarkdown(data: WeeklyReportSummary): string {
     `- **Tiempo total (Real vs. Planificado):** ${formatMinutes(pva.actualMinutes, pva.actualSecondsRemainder)} / ${formatMinutes(pva.plannedMinutes)} (${pva.durationCompliancePct !== null ? `**${pva.durationCompliancePct}%**` : "—"})`
   );
   lines.push(
-    `- **Distancia total (Real vs. Planificada):** ${pva.actualDistanceKm} km / ${pva.plannedDistanceKm} km (${pva.distanceCompliancePct !== null ? `**${pva.distanceCompliancePct}%**` : "—"})`
+    `- **Distancia total (Real vs. Planificada):** ${formatDistanceKm(pva.actualDistanceKm)} / ${formatDistanceKm(pva.plannedDistanceKm)} (${pva.distanceCompliancePct !== null ? `**${pva.distanceCompliancePct}%**` : "—"})`
   );
   lines.push(
     `- **Carga sRPE (Real vs. Planificada):** ${pva.actualLoadSrpe} UA / ${pva.plannedLoadSrpe} UA (${pva.loadCompliancePct !== null ? `**${pva.loadCompliancePct}%**` : "—"})`
@@ -682,7 +699,9 @@ export function buildWeeklyReportMarkdown(data: WeeklyReportSummary): string {
     const distPart =
       r.unit === "sesiones"
         ? ""
-        : ` · Distancia ${r.actualDistance}/${r.plannedDistance} ${r.unit}`;
+        : r.unit === "km"
+          ? ` · Distancia ${r.actualDistance.toFixed(2)}/${r.plannedDistance.toFixed(2)} km`
+          : ` · Distancia ${r.actualDistance}/${r.plannedDistance} ${r.unit}`;
     lines.push(
       `  - **${r.label}:** ${r.completedPlanSessions}/${r.plannedSessions} plan. (${r.actualActivitiesCount} reg.) · Tiempo ${formatMinutes(r.actualMinutes, r.actualSecondsRemainder)}/${formatMinutes(r.plannedMinutes)}${distPart} · Cumplimiento: **${r.compliancePct !== null ? `${r.compliancePct}%` : "—"}**`
     );
@@ -690,7 +709,7 @@ export function buildWeeklyReportMarkdown(data: WeeklyReportSummary): string {
   if (pva.evolutionPro.sessionsCount > 0) {
     const evo = pva.evolutionPro;
     lines.push(
-      `- **Ciclismo Indoor (Consola Evolution Pro):** ${evo.sessionsCount} sesión(es) · ${evo.distanceKm} km · Tiempo ${formatMinutes(evo.durationMin, evo.durationSecRemainder)}${evo.avgCadenceRpm !== null ? ` · RPM prom. ${evo.avgCadenceRpm}` : ""}${evo.avgSpeedKmh !== null ? ` · Vel. prom. ${evo.avgSpeedKmh} km/h` : ""}${evo.totalCaloriesKcal > 0 ? ` · ${evo.totalCaloriesKcal} kcal` : ""}${evo.latestResistanceLevel ? ` · Resistencia ${evo.latestResistanceLevel}` : ""}`
+      `- **Ciclismo Indoor (Consola Evolution Pro):** ${evo.sessionsCount} sesión(es) · ${formatDistanceKm(evo.distanceKm)} · Tiempo ${formatMinutes(evo.durationMin, evo.durationSecRemainder)}${evo.avgCadenceRpm !== null ? ` · RPM prom. ${evo.avgCadenceRpm}` : ""}${evo.avgSpeedKmh !== null ? ` · Vel. prom. ${evo.avgSpeedKmh} km/h` : ""}${evo.totalCaloriesKcal > 0 ? ` · ${evo.totalCaloriesKcal} kcal` : ""}${evo.latestResistanceLevel ? ` · Resistencia ${evo.latestResistanceLevel}` : ""}`
     );
   }
   if (compliance.sessions.length > 0) {
@@ -698,7 +717,7 @@ export function buildWeeklyReportMarkdown(data: WeeklyReportSummary): string {
     for (const s of compliance.sessions) {
       const targets = [
         s.targetDurationMin ? `${s.targetDurationMin} min` : null,
-        s.targetDistanceKm ? `${s.targetDistanceKm} km` : null,
+        s.targetDistanceKm ? formatDistanceKm(s.targetDistanceKm) : null,
         s.targetRpe ? `RPE ${s.targetRpe}` : null,
       ]
         .filter(Boolean)
@@ -715,14 +734,14 @@ export function buildWeeklyReportMarkdown(data: WeeklyReportSummary): string {
   lines.push(`- **Tiempo total:** ${vol.totalDurationFormatted} (${vol.totalDurationMin} min)`);
   lines.push(`- **Carga estimada total (sRPE = RPE × min):** ${vol.totalLoadSrpe} UA`);
   lines.push(
-    `- **Carrera:** ${vol.run.distanceKm} km en ${vol.run.sessions} sesión(es) (${vol.run.durationMin} min${vol.run.avgPaceFormatted ? ` · ritmo prom. ${vol.run.avgPaceFormatted}` : ""}${vol.run.elevationGainM > 0 ? ` · +${vol.run.elevationGainM} m` : ""})`
+    `- **Carrera:** ${formatDistanceKm(vol.run.distanceKm)} en ${vol.run.sessions} sesión(es) (${vol.run.durationMin} min${vol.run.avgPaceFormatted ? ` · ritmo prom. ${vol.run.avgPaceFormatted}` : ""}${vol.run.elevationGainM > 0 ? ` · +${vol.run.elevationGainM} m` : ""})`
   );
   const bikeBreakdown = (Object.keys(vol.bike.byTypeKm) as BikeType[])
     .filter((k) => vol.bike.byTypeKm[k] > 0)
-    .map((k) => `${BIKE_LABELS[k]}: ${vol.bike.byTypeKm[k]} km`)
+    .map((k) => `${BIKE_LABELS[k]}: ${formatDistanceKm(vol.bike.byTypeKm[k])}`)
     .join(", ");
   lines.push(
-    `- **Ciclismo:** ${vol.bike.distanceKm} km en ${vol.bike.sessions} sesión(es) (${vol.bike.durationMin} min${bikeBreakdown ? ` · ${bikeBreakdown}` : ""}${vol.bike.elevationGainM > 0 ? ` · +${vol.bike.elevationGainM} m` : ""})`
+    `- **Ciclismo:** ${formatDistanceKm(vol.bike.distanceKm)} en ${vol.bike.sessions} sesión(es) (${vol.bike.durationMin} min${bikeBreakdown ? ` · ${bikeBreakdown}` : ""}${vol.bike.elevationGainM > 0 ? ` · +${vol.bike.elevationGainM} m` : ""})`
   );
   lines.push(
     `- **Natación:** ${vol.swim.distanceM} m en ${vol.swim.sessions} sesión(es) (${vol.swim.durationMin} min · Piscina: ${vol.swim.poolM} m / Aguas abiertas: ${vol.swim.openWaterM} m)`
@@ -734,7 +753,7 @@ export function buildWeeklyReportMarkdown(data: WeeklyReportSummary): string {
     lines.push(`- **Bricks (sin doble conteo en totales):** ${vol.bricks.sessions}`);
     for (const b of vol.bricks.items) {
       const segs = b.segments
-        .map((s) => `${s.discipline} ${s.durationMin}m${s.distanceKm ? ` (${s.distanceKm} km)` : ""}`)
+        .map((s) => `${s.discipline} ${s.durationMin}m${s.distanceKm ? ` (${formatDistanceKm(s.distanceKm)})` : ""}`)
         .join(" → ");
       lines.push(
         `  - \`${b.date}\` ${b.title} (${b.durationMin} min · sRPE ${b.loadSrpe})${segs ? `: ${segs}` : ""}`
@@ -746,13 +765,10 @@ export function buildWeeklyReportMarkdown(data: WeeklyReportSummary): string {
     lines.push("");
     lines.push("### Detalle de Actividades Completadas");
     for (const a of vol.activitiesLog) {
-      const durationLabel =
-        a.durationSec !== null && a.durationSec > 0
-          ? `${a.durationMin}:${String(a.durationSec).padStart(2, "0")} min`
-          : `${a.durationMin} min`;
+      const durationLabel = formatDurationWithSeconds(a.durationMin, a.durationSec);
       const metrics = [
         durationLabel,
-        a.distanceKm !== null ? `${a.distanceKm} km` : null,
+        a.distanceKm !== null ? formatDistanceKm(a.distanceKm) : null,
         a.avgSpeedKmh !== null ? `${a.avgSpeedKmh} km/h` : null,
         a.avgCadence !== null ? `Cadencia ${a.avgCadence}` : null,
         a.caloriesKcal !== null && a.caloriesKcal > 0

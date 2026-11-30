@@ -229,7 +229,7 @@ export function ReportView({
             </span>
           </div>
           <p className="text-xs text-muted-foreground tabular-nums">
-            Dist: {pva.actualDistanceKm} / {pva.plannedDistanceKm} km (
+            Dist: {pva.actualDistanceKm.toFixed(2)} / {pva.plannedDistanceKm.toFixed(2)} km (
             {fmtPct(pva.distanceCompliancePct)})
           </p>
         </Card>
@@ -275,7 +275,9 @@ export function ReportView({
               const distText =
                 row.unit === "sesiones"
                   ? `${row.actualActivitiesCount}/${row.plannedSessions} ses.`
-                  : `${row.actualDistance}/${row.plannedDistance} ${row.unit}`;
+                  : row.unit === "km"
+                    ? `${row.actualDistance.toFixed(2)}/${row.plannedDistance.toFixed(2)} km`
+                    : `${row.actualDistance}/${row.plannedDistance} ${row.unit}`;
               return (
                 <li
                   key={key}
@@ -317,7 +319,7 @@ export function ReportView({
             <li className="flex justify-between gap-2">
               <span>Ciclismo Indoor (Evolution Pro):</span>
               <strong className="text-foreground">
-                {evo.sessionsCount} ses. · {evo.distanceKm} km ·{" "}
+                {evo.sessionsCount} ses. · {evo.distanceKm.toFixed(2)} km ·{" "}
                 {formatMinutes(evo.durationMin, evo.durationSecRemainder)}
               </strong>
             </li>

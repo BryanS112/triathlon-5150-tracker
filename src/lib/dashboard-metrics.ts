@@ -4,6 +4,7 @@ import {
   parseISODate,
   toISODate,
 } from "@/lib/date-utils";
+import { round2 } from "@/lib/format-metrics";
 import type { CompletedActivity, PlannedSession } from "@/types/database";
 
 export interface LoadTrendPoint {
@@ -115,6 +116,16 @@ const MONTHS_SHORT = [
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
+export function computeActivitySrpe(
+  a: Pick<CompletedActivity, "duration_min" | "duration_sec" | "rpe" | "session_load">
+): number {
+  if (a.rpe != null) {
+    const totalMinutes = a.duration_min + (a.duration_sec ?? 0) / 60;
+    return Math.round(totalMinutes * a.rpe);
+  }
+  return a.session_load ?? 0;
+}
+
 /**
  * Construye el comparativo semanal Planificado vs. Real (sesiones, tiempo, distancia,
  * carga sRPE, desglose por disciplina y telemetría de bicicleta estática Evolution Pro).
@@ -172,7 +183,7 @@ export function buildPlannedVsActualWeek(
       ? Math.round((actualTotalMinFloat / plannedMinutes) * 100)
       : null;
 
-  const plannedDistanceKm = round1(
+  const plannedDistanceKm = round2(
     actionablePlanned.reduce(
       (acc, s) => acc + Number(s.target_distance_km ?? 0),
       0
@@ -192,7 +203,7 @@ export function buildPlannedVsActualWeek(
     }
     actualDistanceKmSum += Number(a.distance_km ?? 0);
   }
-  const actualDistanceKm = round1(actualDistanceKmSum);
+  const actualDistanceKm = round2(actualDistanceKmSum);
 
   const distanceCompliancePct =
     plannedDistanceKm > 0
@@ -204,7 +215,7 @@ export function buildPlannedVsActualWeek(
     0
   );
   const actualLoadSrpe = parents.reduce(
-    (acc, a) => acc + (a.session_load ?? (a.rpe ?? 0) * a.duration_min),
+    (acc, a) => acc + computeActivitySrpe(a),
     0
   );
   const loadCompliancePct =
@@ -261,20 +272,20 @@ export function buildPlannedVsActualWeek(
         ? Math.round(dPlannedRawKm * 1000)
         : discipline === "gym"
           ? 0
-          : round1(dPlannedRawKm);
+          : round2(dPlannedRawKm);
     const dActualDist =
       discipline === "swim"
         ? Math.round(dActualRawKm * 1000)
         : discipline === "gym"
           ? 0
-          : round1(dActualRawKm);
+          : round2(dActualRawKm);
 
     const dPlannedLoad = planForD.reduce(
       (acc, s) => acc + (s.target_duration_min ?? 0) * (s.target_rpe ?? 0),
       0
     );
     const dActualLoad = actualForD.reduce(
-      (acc, a) => acc + (a.session_load ?? (a.rpe ?? 0) * a.duration_min),
+      (acc, a) => acc + computeActivitySrpe(a),
       0
     );
 
@@ -344,7 +355,7 @@ export function buildPlannedVsActualWeek(
     sessionsCount: stationaryBikes.length,
     durationMin: stRawMin + Math.floor(stRawSec / 60),
     durationSecRemainder: stRawSec % 60,
-    distanceKm: round1(
+    distanceKm: round2(
       stationaryBikes.reduce((acc, a) => acc + Number(a.distance_km ?? 0), 0)
     ),
     avgCadenceRpm:
@@ -425,7 +436,7 @@ export function buildDashboardMetrics(
   for (const a of parents) {
     dailyLoad.set(
       a.activity_date,
-      (dailyLoad.get(a.activity_date) ?? 0) + (a.session_load ?? 0)
+      (dailyLoad.get(a.activity_date) ?? 0) + computeActivitySrpe(a)
     );
   }
 
@@ -525,10 +536,13 @@ export function buildDashboardMetrics(
 
 export function formatMinutes(totalMinutes: number, extraSec = 0): string {
   const safeMin = Math.max(0, Math.floor(totalMinutes));
+  const safeSec = Math.max(0, Math.min(59, Math.round(extraSec)));
   const h = Math.floor(safeMin / 60);
   const m = safeMin % 60;
-  if (extraSec > 0 && h === 0) {
-    return `${m}m ${String(extraSec).padStart(2, "0")}s`;
+  if (safeSec > 0) {
+    return h === 0
+      ? `${m}m ${String(safeSec).padStart(2, "0")}s`
+      : `${h}h ${String(m).padStart(2, "0")}m ${String(safeSec).padStart(2, "0")}s`;
   }
   return `${h}h ${String(m).padStart(2, "0")}m`;
 }

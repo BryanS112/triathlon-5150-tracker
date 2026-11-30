@@ -15,6 +15,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { cn } from "@/lib/utils";
+import {
+  formatPaceFromSeconds,
+  parseDecimalInput,
+  parsePaceInput,
+} from "@/lib/format-metrics";
 import type {
   BikeType,
   CompletedActivity,
@@ -80,6 +85,7 @@ export function CompleteWorkoutModal({
       : "";
 
   const isBike = session.discipline === "bike";
+  const isRun = session.discipline === "run";
 
   const [durationMin, setDurationMin] = React.useState<string>(
     session.target_duration_min != null
@@ -89,6 +95,7 @@ export function CompleteWorkoutModal({
   const [durationSec, setDurationSec] = React.useState<string>("");
   const [distanceInput, setDistanceInput] =
     React.useState<string>(initialDistanceInput);
+  const [paceInput, setPaceInput] = React.useState<string>("");
   const [rpe, setRpe] = React.useState<number>(
     session.target_rpe != null
       ? Math.min(10, Math.max(1, Math.round(session.target_rpe)))
@@ -121,23 +128,32 @@ export function CompleteWorkoutModal({
   const parsedDuration =
     Number.isInteger(parsedMin) && parsedMin > 0 ? parsedMin : 0;
 
+  const totalSeconds =
+    (Number.isInteger(parsedDuration) && parsedDuration > 0
+      ? parsedDuration * 60
+      : 0) + parsedSec;
+
   const autoBikeSpeed = React.useMemo(() => {
     if (!isBike) return null;
-    const dist = Number(distanceInput);
-    if (
-      distanceInput.trim() === "" ||
-      Number.isNaN(dist) ||
-      dist <= 0 ||
-      totalMinutesFloat <= 0
-    ) {
+    const dist = parseDecimalInput(distanceInput);
+    if (dist === null || dist <= 0 || totalMinutesFloat <= 0) {
       return null;
     }
     return (dist / (totalMinutesFloat / 60)).toFixed(1);
   }, [isBike, distanceInput, totalMinutesFloat]);
 
+  const autoRunPace = React.useMemo(() => {
+    if (!isRun) return null;
+    const dist = parseDecimalInput(distanceInput);
+    if (dist === null || dist <= 0 || totalSeconds <= 0) {
+      return null;
+    }
+    return formatPaceFromSeconds(Math.round(totalSeconds / dist), "/km");
+  }, [isRun, distanceInput, totalSeconds]);
+
   const estimatedSrpe =
     Number.isInteger(parsedDuration) && parsedDuration > 0
-      ? parsedDuration * rpe
+      ? Math.round(totalMinutesFloat * rpe)
       : null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -164,10 +180,18 @@ export function CompleteWorkoutModal({
         return;
       }
 
+      if (durationSec.trim() !== "") {
+        const rawSec = Number(durationSec);
+        if (!Number.isInteger(rawSec) || rawSec < 0 || rawSec > 59) {
+          setError("Los segundos deben estar entre 00 y 59.");
+          return;
+        }
+      }
+
       let distanceKm: number | null = null;
       if (!isGym && distanceInput.trim() !== "") {
-        const rawDist = Number(distanceInput);
-        if (Number.isNaN(rawDist) || rawDist < 0) {
+        const rawDist = parseDecimalInput(distanceInput);
+        if (rawDist === null || rawDist < 0) {
           setError("La distancia ingresada no es válida.");
           return;
         }
@@ -177,18 +201,27 @@ export function CompleteWorkoutModal({
           : Math.round(rawDist * 100) / 100;
       }
 
+      let manualPaceSecKm: number | null = null;
+      if (isRun && paceInput.trim() !== "") {
+        const paceRes = parsePaceInput(paceInput);
+        if (!paceRes.ok) {
+          setError(paceRes.error);
+          return;
+        }
+        manualPaceSecKm = paceRes.value;
+      }
+
       const parsedHr =
         avgHr.trim() !== "" ? Math.round(Number(avgHr)) : null;
       const parsedCadence =
         !isGym && avgCadence.trim() !== ""
           ? Math.round(Number(avgCadence))
           : null;
+      const rawSpeed = isBike ? parseDecimalInput(avgSpeedKmh) : null;
       const parsedSpeed =
-        isBike && avgSpeedKmh.trim() !== "" && !Number.isNaN(Number(avgSpeedKmh))
-          ? Math.round(Number(avgSpeedKmh) * 100) / 100
-          : null;
+        rawSpeed !== null ? Math.round(rawSpeed * 100) / 100 : null;
       const parsedDurationSec =
-        isBike && durationSec.trim() !== "" ? parsedSec : null;
+        durationSec.trim() !== "" ? parsedSec : null;
       const parsedCalories =
         isBike &&
         caloriesKcal.trim() !== "" &&
@@ -219,6 +252,7 @@ export function CompleteWorkoutModal({
         duration_sec: parsedDurationSec,
         distance_km: distanceKm,
         elevation_gain_m: null,
+        avg_pace_sec_km: manualPaceSecKm,
         avg_speed_kmh: parsedSpeed,
         avg_cadence: parsedCadence,
         avg_hr: parsedHr,
@@ -337,7 +371,7 @@ export function CompleteWorkoutModal({
                     htmlFor="cw-duration"
                     className="mb-1.5 block text-xs font-medium text-foreground"
                   >
-                    {isBike ? "TIME · Tiempo total (min / seg)" : "Duración real (min)"}{" "}
+                    {isBike ? "TIME · Tiempo total (min / seg)" : "Duración real (min / seg)"}{" "}
                     <span className="text-primary">*</span>
                   </label>
                   <div className="flex items-center gap-2">
@@ -352,20 +386,18 @@ export function CompleteWorkoutModal({
                       value={durationMin}
                       onChange={(e) => setDurationMin(e.target.value)}
                     />
-                    {isBike && (
-                      <Input
-                        id="cw-duration-sec"
-                        type="number"
-                        min={0}
-                        max={59}
-                        step={1}
-                        aria-label="Segundos adicionales"
-                        placeholder="00 s"
-                        value={durationSec}
-                        onChange={(e) => setDurationSec(e.target.value)}
-                        className="w-24 shrink-0"
-                      />
-                    )}
+                    <Input
+                      id="cw-duration-sec"
+                      type="number"
+                      min={0}
+                      max={59}
+                      step={1}
+                      aria-label="Segundos adicionales"
+                      placeholder="00 s"
+                      value={durationSec}
+                      onChange={(e) => setDurationSec(e.target.value)}
+                      className="w-24 shrink-0"
+                    />
                   </div>
                 </div>
 
@@ -383,24 +415,42 @@ export function CompleteWorkoutModal({
                     </label>
                     <Input
                       id="cw-distance"
-                      type="number"
-                      min={0}
-                      step={isSwim ? 25 : 0.01}
-                      placeholder={isSwim ? "Ej. 1500" : isBike ? "Ej. 22.5" : "Ej. 10"}
+                      type="text"
+                      inputMode="decimal"
+                      placeholder={isSwim ? "Ej. 1500" : isBike ? "Ej. 22.50" : "Ej. 10.00"}
                       value={distanceInput}
                       onChange={(e) => setDistanceInput(e.target.value)}
                     />
                     {isSwim &&
-                      distanceInput.trim() !== "" &&
-                      !Number.isNaN(Number(distanceInput)) && (
+                      parseDecimalInput(distanceInput) !== null && (
                         <p className="mt-1 text-[11px] text-muted-foreground tabular-nums">
                           Se guardará como{" "}
-                          {(Number(distanceInput) / 1000).toFixed(2)} km
+                          {((parseDecimalInput(distanceInput) ?? 0) / 1000).toFixed(2)} km
                         </p>
                       )}
                   </div>
                 )}
               </div>
+
+              {isRun && (
+                <div>
+                  <label
+                    htmlFor="cw-pace"
+                    className="mb-1.5 block text-xs font-medium text-foreground"
+                  >
+                    Ritmo medio (mm:ss /km)
+                  </label>
+                  <Input
+                    id="cw-pace"
+                    type="text"
+                    inputMode="text"
+                    placeholder={autoRunPace ? `${autoRunPace} (auto)` : "Ej. 5:25"}
+                    value={paceInput}
+                    onChange={(e) => setPaceInput(e.target.value)}
+                    className="font-mono tabular-nums"
+                  />
+                </div>
+              )}
 
               {/* Métricas prioritarias Evolution Pro para Ciclismo */}
               {isBike && (

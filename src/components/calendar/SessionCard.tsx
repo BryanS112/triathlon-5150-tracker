@@ -153,7 +153,7 @@ export function SessionCard({
             <span className="inline-flex items-center gap-1">
               <Route className="size-3.5 text-muted-foreground/80" />
               <strong className="font-medium text-foreground">
-                {Number(session.target_distance_km)}
+                {Number(session.target_distance_km).toFixed(2)}
               </strong>{" "}
               km
             </span>

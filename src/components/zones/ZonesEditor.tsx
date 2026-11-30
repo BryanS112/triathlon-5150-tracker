@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { upsertTrainingZones } from "@/app/(app)/zones/actions";
+import { parsePaceInput } from "@/lib/format-metrics";
 import type { TrainingZone, ZoneEntry, ZoneKey } from "@/types/database";
 
 type Discipline = "run" | "bike" | "swim";
@@ -15,9 +16,15 @@ type Discipline = "run" | "bike" | "swim";
 const KEYS: ZoneKey[] = ["Z1", "Z2", "Z3", "Z4", "Z5"];
 
 const METRIC_LABEL: Record<Discipline, string> = {
-  run: "Ritmo (min/km)",
+  run: "Ritmo (mm:ss /km)",
   bike: "Velocidad (km/h)",
-  swim: "Ritmo (/100m)",
+  swim: "Ritmo (mm:ss /100m)",
+};
+
+const METRIC_PLACEHOLDER: Record<Discipline, string> = {
+  run: "Ej. 5:20 - 5:45",
+  bike: "Ej. 28.0 - 32.0",
+  swim: "Ej. 1:55 - 2:05",
 };
 
 const emptyZones = (): ZoneEntry[] =>
@@ -77,6 +84,30 @@ export function ZonesEditor({ discipline, saved }: Props) {
 
   const handleSave = () => {
     setMsg(null);
+
+    if (discipline === "run" || discipline === "swim") {
+      for (const z of zones) {
+        const raw = z.metric_range.trim();
+        if (!raw) continue;
+        const cleaned = raw.replace(/\s*\/(?:km|100m)\s*/gi, "");
+        const parts = cleaned
+          .split(/\s*(?:-|–|—|a)\s*/i)
+          .map((p) => p.trim())
+          .filter(Boolean);
+        if (parts.length === 0) continue;
+        for (const part of parts) {
+          const parsed = parsePaceInput(part);
+          if (!parsed.ok) {
+            setMsg({
+              ok: false,
+              text: `${z.zone}: ${parsed.error}`,
+            });
+            return;
+          }
+        }
+      }
+    }
+
     startTransition(async () => {
       const res = await upsertTrainingZones(discipline, {
         calibration_test: test.trim() || null,
@@ -152,7 +183,7 @@ export function ZonesEditor({ discipline, saved }: Props) {
               </div>
               <div className="space-y-1">
                 <Label className="text-[11px]" htmlFor={`${discipline}-${z.zone}-m`}>{METRIC_LABEL[discipline]}</Label>
-                <Input id={`${discipline}-${z.zone}-m`} value={z.metric_range} onChange={(e) => setField(i, "metric_range", e.target.value)} disabled={pending} className="tabular-nums" />
+                <Input id={`${discipline}-${z.zone}-m`} placeholder={METRIC_PLACEHOLDER[discipline]} value={z.metric_range} onChange={(e) => setField(i, "metric_range", e.target.value)} disabled={pending} className="tabular-nums font-mono" />
               </div>
               <div className="space-y-1">
                 <Label className="text-[11px]" htmlFor={`${discipline}-${z.zone}-h`}>FC (opcional)</Label>

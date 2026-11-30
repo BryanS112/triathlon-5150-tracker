@@ -126,18 +126,18 @@ export function EnduranceEditorialShowcase({
 
   const bikeTargetDist =
     plannedBikeSession?.target_distance_km != null
-      ? Number(plannedBikeSession.target_distance_km).toFixed(1)
-      : "40.0";
+      ? Number(plannedBikeSession.target_distance_km).toFixed(2)
+      : "40.00";
 
   const runTargetDist =
     plannedRunSession?.target_distance_km != null
-      ? Number(plannedRunSession.target_distance_km).toFixed(1)
-      : "10.0";
+      ? Number(plannedRunSession.target_distance_km).toFixed(2)
+      : "10.00";
 
   const swimTargetDist =
     plannedSwimSession?.target_distance_km != null
-      ? Number(plannedSwimSession.target_distance_km).toFixed(1)
-      : "1.5";
+      ? Number(plannedSwimSession.target_distance_km).toFixed(2)
+      : "1.50";
 
   const avgBikeSpeed =
     bikeActs.filter((a) => a.avg_speed_kmh).length > 0
@@ -497,7 +497,7 @@ export function EnduranceEditorialShowcase({
                   </div>
                   <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#181c24] px-2.5 py-1 font-mono text-[10px] font-medium text-[#c7b59d] tabular-nums">
                     <span className="size-1.5 rounded-full bg-[#c7b59d]" />
-                    {weekRunKm.toFixed(1)} km esta semana
+                    {weekRunKm.toFixed(2)} km esta semana
                   </span>
                 </div>
 

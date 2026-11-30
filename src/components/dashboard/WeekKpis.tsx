@@ -60,7 +60,7 @@ function DisciplineComparisonCard({
   const actualDistLabel =
     row.unit === "m"
       ? `${row.actualDistance.toLocaleString("es-CO")} m`
-      : `${row.actualDistance} km`;
+      : `${row.actualDistance.toFixed(2)} km`;
   const plannedDistLabel =
     row.plannedDistance > 0
       ? row.unit === "m"
@@ -354,10 +354,10 @@ export function WeekKpis({ kpis }: { kpis: WeekKpisData }) {
           </div>
 
           <p className="text-[11px] text-[#8f96a3] tabular-nums">
-            Distancia total: {pva.actualDistanceKm} km /{" "}
+            Distancia total: {pva.actualDistanceKm.toFixed(2)} km /{" "}
             {pva.plannedDistanceKm > 0
-              ? `${pva.plannedDistanceKm} km (${formatPct(pva.distanceCompliancePct)})`
-              : "0 km plan."}
+              ? `${pva.plannedDistanceKm.toFixed(2)} km (${formatPct(pva.distanceCompliancePct)})`
+              : "0.00 km plan."}
           </p>
         </div>
 
@@ -401,7 +401,7 @@ export function WeekKpis({ kpis }: { kpis: WeekKpisData }) {
               </span>
               {evo.sessionsCount > 0 ? (
                 <span className="text-[#e6e7ee] tabular-nums">
-                  {evo.sessionsCount} ses. · {evo.distanceKm} km
+                  {evo.sessionsCount} ses. · {evo.distanceKm.toFixed(2)} km
                   {evo.avgCadenceRpm !== null ? ` · ${evo.avgCadenceRpm} rpm` : ""}
                   {evo.avgSpeedKmh !== null ? ` · ${evo.avgSpeedKmh} km/h` : ""}
                   {evo.totalCaloriesKcal > 0

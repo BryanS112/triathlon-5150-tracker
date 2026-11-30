@@ -38,6 +38,7 @@ export interface LogEndurancePayload {
   duration_sec?: number | null;
   distance_km: number | null;
   elevation_gain_m: number | null;
+  avg_pace_sec_km?: number | null;
   avg_speed_kmh?: number | null;
   avg_cadence: number | null;
   avg_hr: number | null;
@@ -81,19 +82,19 @@ async function ensureEvolutionProColumns(): Promise<void> {
 }
 
 function computePaceSecPerKm(
-  durationMin: number,
+  totalSeconds: number,
   distanceKm: number | null
 ): number | null {
-  if (!distanceKm || distanceKm <= 0 || durationMin <= 0) return null;
-  return Math.round((durationMin * 60) / distanceKm);
+  if (!distanceKm || distanceKm <= 0 || totalSeconds <= 0) return null;
+  return Math.round(totalSeconds / distanceKm);
 }
 
 function computeSpeedKmh(
-  durationMin: number,
+  totalSeconds: number,
   distanceKm: number | null
 ): number | null {
-  if (!distanceKm || distanceKm <= 0 || durationMin <= 0) return null;
-  return Math.round((distanceKm / (durationMin / 60)) * 100) / 100;
+  if (!distanceKm || distanceKm <= 0 || totalSeconds <= 0) return null;
+  return Math.round((distanceKm / (totalSeconds / 3600)) * 100) / 100;
 }
 
 export async function logEnduranceActivity(
@@ -216,6 +217,14 @@ export async function logEnduranceActivity(
   if (!speedCheck.ok) return speedCheck;
   const manualSpeedKmh = speedCheck.value;
 
+  const paceCheck = validateOptionalNumber(
+    payload.avg_pace_sec_km,
+    "El ritmo medio (seg/km)",
+    { min: 60, max: 1800, integer: true }
+  );
+  if (!paceCheck.ok) return paceCheck;
+  const manualPaceSecKm = paceCheck.value;
+
   const resistanceLevel = payload.resistance_level?.trim()
     ? payload.resistance_level.trim().slice(0, 120)
     : null;
@@ -254,17 +263,16 @@ export async function logEnduranceActivity(
       ? payload.swim_environment
       : null;
 
-  const effectiveMinutesForRate =
-    durationMin + (durationSec !== null ? durationSec / 60 : 0);
+  const totalSeconds = durationMin * 60 + (durationSec ?? 0);
 
   const avgPaceSecKm =
     payload.discipline === "run" || payload.discipline === "swim"
-      ? computePaceSecPerKm(effectiveMinutesForRate, distanceKm)
+      ? manualPaceSecKm ?? computePaceSecPerKm(totalSeconds, distanceKm)
       : null;
 
   const avgSpeedKmh =
     payload.discipline === "bike"
-      ? manualSpeedKmh ?? computeSpeedKmh(effectiveMinutesForRate, distanceKm)
+      ? manualSpeedKmh ?? computeSpeedKmh(totalSeconds, distanceKm)
       : null;
 
   try {
@@ -369,10 +377,10 @@ export async function logEnduranceActivity(
         const segDist = segDistCheck.ok ? segDistCheck.value : null;
         const segPace =
           seg.discipline === "run" || seg.discipline === "swim"
-            ? computePaceSecPerKm(segDur, segDist)
+            ? computePaceSecPerKm(segDur * 60, segDist)
             : null;
         const segSpeed =
-          seg.discipline === "bike" ? computeSpeedKmh(segDur, segDist) : null;
+          seg.discipline === "bike" ? computeSpeedKmh(segDur * 60, segDist) : null;
         const segBike =
           seg.discipline === "bike" &&
           seg.bike_type &&

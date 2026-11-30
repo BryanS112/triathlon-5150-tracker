@@ -1,7 +1,11 @@
 import { DEFAULT_5150_PHASES, DISCIPLINE_CONFIG, SESSION_STATUS_CONFIG } from "@/lib/constants";
 import { ANKLE_STATUS_CONFIG } from "@/lib/wellness";
 import { PLAN_JSON_EXAMPLE } from "@/lib/plan-import";
-import { formatMinutes } from "@/lib/dashboard-metrics";
+import {
+  buildPlannedVsActualWeek,
+  formatMinutes,
+  type PlannedVsActualWeek,
+} from "@/lib/dashboard-metrics";
 import { formatShortDateES } from "@/lib/date-utils";
 import type {
   AnkleStatus,
@@ -86,6 +90,7 @@ export interface WeeklyReportSummary {
       objective: string | null;
     } | null;
   };
+  plannedVsActual: PlannedVsActualWeek;
   compliance: {
     plannedTotal: number;
     completed: number;
@@ -485,6 +490,11 @@ export function compileWeeklyReportSummary(input: WeeklyReportInput): WeeklyRepo
     };
   });
 
+  const plannedVsActual = buildPlannedVsActualWeek(
+    input.completedActivities,
+    input.plannedSessions
+  );
+
   return {
     week: {
       startISO: input.weekStartISO,
@@ -499,6 +509,7 @@ export function compileWeeklyReportSummary(input: WeeklyReportInput): WeeklyRepo
       daysToRace,
       activePhase,
     },
+    plannedVsActual,
     compliance: {
       plannedTotal: actionablePlanned.length,
       completed: completedCount,
@@ -619,7 +630,16 @@ export function buildWeeklyReportJson(data: WeeklyReportSummary): WeeklyReportSu
 }
 
 export function buildWeeklyReportMarkdown(data: WeeklyReportSummary): string {
-  const { week, athlete, compliance, trainingLoadAndVolume: vol, strength, wellness, coachContext } = data;
+  const {
+    week,
+    athlete,
+    plannedVsActual: pva,
+    compliance,
+    trainingLoadAndVolume: vol,
+    strength,
+    wellness,
+    coachContext,
+  } = data;
   const lines: string[] = [];
 
   lines.push(
@@ -640,10 +660,39 @@ export function buildWeeklyReportMarkdown(data: WeeklyReportSummary): string {
   }
 
   lines.push("");
-  lines.push("## 2. Cumplimiento del Plan Semanal");
+  lines.push("## 2. Cumplimiento del Plan Semanal (Planificado vs. Real)");
   lines.push(
-    `- **Cumplimiento:** ${compliance.compliancePct !== null ? `**${compliance.compliancePct}%**` : "Sin sesiones planificadas"} (${compliance.completed} completadas, ${compliance.partial} parciales, ${compliance.skipped} omitidas, ${compliance.pending} pendientes de ${compliance.plannedTotal} sesiones activas${compliance.restDaysPlanned > 0 ? ` · ${compliance.restDaysPlanned} día(s) de descanso` : ""})`
+    `- **Cumplimiento de sesiones:** ${compliance.compliancePct !== null ? `**${compliance.compliancePct}%**` : "— (sin sesiones planificadas)"} (${compliance.completed} completadas, ${compliance.partial} parciales, ${compliance.skipped} omitidas, ${compliance.pending} pendientes de ${compliance.plannedTotal} sesiones activas${compliance.restDaysPlanned > 0 ? ` · ${compliance.restDaysPlanned} día(s) de descanso` : ""} · ${pva.actualActivitiesCount} actividades registradas)`
   );
+  lines.push(
+    `- **Tiempo total (Real vs. Planificado):** ${formatMinutes(pva.actualMinutes, pva.actualSecondsRemainder)} / ${formatMinutes(pva.plannedMinutes)} (${pva.durationCompliancePct !== null ? `**${pva.durationCompliancePct}%**` : "—"})`
+  );
+  lines.push(
+    `- **Distancia total (Real vs. Planificada):** ${pva.actualDistanceKm} km / ${pva.plannedDistanceKm} km (${pva.distanceCompliancePct !== null ? `**${pva.distanceCompliancePct}%**` : "—"})`
+  );
+  lines.push(
+    `- **Carga sRPE (Real vs. Planificada):** ${pva.actualLoadSrpe} UA / ${pva.plannedLoadSrpe} UA (${pva.loadCompliancePct !== null ? `**${pva.loadCompliancePct}%**` : "—"})`
+  );
+  lines.push(
+    `- **Desglose Planificado vs. Real por disciplina:**`
+  );
+  for (const key of ["bike", "run", "swim", "gym", "brick"] as const) {
+    const r = pva.byDiscipline[key];
+    if (r.plannedSessions === 0 && r.actualActivitiesCount === 0) continue;
+    const distPart =
+      r.unit === "sesiones"
+        ? ""
+        : ` · Distancia ${r.actualDistance}/${r.plannedDistance} ${r.unit}`;
+    lines.push(
+      `  - **${r.label}:** ${r.completedPlanSessions}/${r.plannedSessions} plan. (${r.actualActivitiesCount} reg.) · Tiempo ${formatMinutes(r.actualMinutes, r.actualSecondsRemainder)}/${formatMinutes(r.plannedMinutes)}${distPart} · Cumplimiento: **${r.compliancePct !== null ? `${r.compliancePct}%` : "—"}**`
+    );
+  }
+  if (pva.evolutionPro.sessionsCount > 0) {
+    const evo = pva.evolutionPro;
+    lines.push(
+      `- **Ciclismo Indoor (Consola Evolution Pro):** ${evo.sessionsCount} sesión(es) · ${evo.distanceKm} km · Tiempo ${formatMinutes(evo.durationMin, evo.durationSecRemainder)}${evo.avgCadenceRpm !== null ? ` · RPM prom. ${evo.avgCadenceRpm}` : ""}${evo.avgSpeedKmh !== null ? ` · Vel. prom. ${evo.avgSpeedKmh} km/h` : ""}${evo.totalCaloriesKcal > 0 ? ` · ${evo.totalCaloriesKcal} kcal` : ""}${evo.latestResistanceLevel ? ` · Resistencia ${evo.latestResistanceLevel}` : ""}`
+    );
+  }
   if (compliance.sessions.length > 0) {
     lines.push("");
     for (const s of compliance.sessions) {

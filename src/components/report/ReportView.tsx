@@ -15,11 +15,13 @@ import {
   FileText,
   Flame,
   Footprints,
+  Gauge,
   Sparkles,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { formatMinutes } from "@/lib/dashboard-metrics";
 import { ANKLE_STATUS_CONFIG } from "@/lib/wellness";
 import { cn } from "@/lib/utils";
 import type { WeeklyReportSummary } from "@/lib/weekly-report";
@@ -81,10 +83,19 @@ export function ReportView({
     URL.revokeObjectURL(url);
   };
 
-  const { compliance, trainingLoadAndVolume: vol, wellness, athlete } = summary;
+  const {
+    plannedVsActual: pva,
+    compliance,
+    trainingLoadAndVolume: vol,
+    wellness,
+    athlete,
+  } = summary;
+  const evo = pva.evolutionPro;
   const dominantAnkleCfg = wellness.dominantAnkleStatus
     ? ANKLE_STATUS_CONFIG[wellness.dominantAnkleStatus]
     : null;
+
+  const fmtPct = (v: number | null) => (v !== null ? `${v}%` : "—");
 
   return (
     <div className="space-y-6">
@@ -106,7 +117,7 @@ export function ReportView({
               )}
             </div>
             <p className="text-xs sm:text-sm text-muted-foreground">
-              Consolidación semanal real en Markdown y JSON lista para análisis con tu entrenador IA
+              Consolidación semanal Planificado vs. Real en Markdown y JSON lista para tu entrenador IA
             </p>
           </div>
         </div>
@@ -158,50 +169,68 @@ export function ReportView({
         </div>
       </div>
 
-      {/* 4 Tarjetas resumen rápidas */}
+      {/* 4 Tarjetas resumen rápidas: Planificado vs. Real */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {/* Cumplimiento */}
+        {/* Cumplimiento de sesiones */}
         <Card className="p-4 space-y-1.5">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span className="font-medium">Cumplimiento</span>
+            <span className="font-medium">Cumplimiento Sesiones</span>
             <CheckCircle2 className="size-4 text-primary" />
           </div>
-          <div className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
-            {compliance.compliancePct !== null ? `${compliance.compliancePct}%` : "—"}
+          <div className="flex items-baseline justify-between gap-2">
+            <div className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
+              {fmtPct(compliance.compliancePct)}
+            </div>
+            <span className="font-mono text-xs text-muted-foreground tabular-nums">
+              {compliance.completed}/{compliance.plannedTotal} plan.
+            </span>
           </div>
           <p className="text-xs text-muted-foreground tabular-nums">
             {compliance.completed} completadas · {compliance.partial} parciales ·{" "}
-            {compliance.skipped} omitidas (de {compliance.plannedTotal})
+            {compliance.skipped} omitidas · {pva.actualActivitiesCount} reg.
           </p>
         </Card>
 
-        {/* Carga sRPE */}
+        {/* Tiempo Real vs Planificado */}
         <Card className="p-4 space-y-1.5">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span className="font-medium">Carga estimada (sRPE)</span>
-            <Flame className="size-4 text-primary" />
-          </div>
-          <div className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
-            {vol.totalLoadSrpe}{" "}
-            <span className="text-xs font-normal text-muted-foreground">UA</span>
-          </div>
-          <p className="text-xs text-muted-foreground tabular-nums">
-            {vol.totalSessions} sesión(es) · RPE × minutos
-          </p>
-        </Card>
-
-        {/* Tiempo total */}
-        <Card className="p-4 space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span className="font-medium">Tiempo total</span>
+            <span className="font-medium">Tiempo (Real / Plan)</span>
             <Clock className="size-4 text-primary" />
           </div>
-          <div className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
-            {vol.totalDurationFormatted}
+          <div className="flex items-baseline justify-between gap-2">
+            <div className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
+              {formatMinutes(pva.actualMinutes, pva.actualSecondsRemainder)}
+            </div>
+            <span className="font-mono text-xs font-semibold text-primary tabular-nums">
+              {fmtPct(pva.durationCompliancePct)}
+            </span>
           </div>
           <p className="text-xs text-muted-foreground tabular-nums">
-            Run {vol.run.distanceKm} km · Bike {vol.bike.distanceKm} km · Swim{" "}
-            {vol.swim.distanceM} m · Gym {vol.gym.sessions}
+            Objetivo: {formatMinutes(pva.plannedMinutes)} ({pva.actualMinutes}/
+            {pva.plannedMinutes} min)
+          </p>
+        </Card>
+
+        {/* Carga sRPE & Distancia Real vs Planificada */}
+        <Card className="p-4 space-y-1.5">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span className="font-medium">Carga sRPE &amp; Distancia</span>
+            <Flame className="size-4 text-primary" />
+          </div>
+          <div className="flex items-baseline justify-between gap-2">
+            <div className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
+              {pva.actualLoadSrpe}{" "}
+              <span className="text-xs font-normal text-muted-foreground">
+                / {pva.plannedLoadSrpe > 0 ? pva.plannedLoadSrpe : "—"} UA
+              </span>
+            </div>
+            <span className="font-mono text-xs font-semibold text-primary tabular-nums">
+              {fmtPct(pva.loadCompliancePct ?? pva.distanceCompliancePct)}
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground tabular-nums">
+            Dist: {pva.actualDistanceKm} / {pva.plannedDistanceKm} km (
+            {fmtPct(pva.distanceCompliancePct)})
           </p>
         </Card>
 
@@ -233,67 +262,88 @@ export function ReportView({
         </Card>
       </div>
 
-      {/* Desglose rápido por disciplina y bienestar */}
+      {/* Desglose Planificado vs. Real por disciplina, Evolution Pro/Fuerza y Bienestar */}
       <div className="grid gap-3 md:grid-cols-3">
-        <Card className="p-4 space-y-2">
+        <Card className="p-4 space-y-2.5">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             <Activity className="size-3.5 text-primary" />
-            <span>Resistencia en la semana</span>
+            <span>Planificado vs. Real por Disciplina</span>
           </div>
-          <ul className="space-y-1 text-xs text-muted-foreground tabular-nums">
-            <li className="flex justify-between">
-              <span>Carrera ({vol.run.sessions} ses.):</span>
-              <strong className="text-foreground">
-                {vol.run.distanceKm} km · {vol.run.durationMin} min
-                {vol.run.avgPaceFormatted ? ` (${vol.run.avgPaceFormatted})` : ""}
-              </strong>
-            </li>
-            <li className="flex justify-between">
-              <span>Ciclismo ({vol.bike.sessions} ses.):</span>
-              <strong className="text-foreground">
-                {vol.bike.distanceKm} km · {vol.bike.durationMin} min
-              </strong>
-            </li>
-            <li className="flex justify-between">
-              <span>Natación ({vol.swim.sessions} ses.):</span>
-              <strong className="text-foreground">
-                {vol.swim.distanceM} m · {vol.swim.durationMin} min
-              </strong>
-            </li>
-            <li className="flex justify-between">
-              <span>Bricks encadenados:</span>
-              <strong className="text-foreground">{vol.bricks.sessions}</strong>
-            </li>
+          <ul className="space-y-1.5 text-xs text-muted-foreground tabular-nums">
+            {(["bike", "run", "swim", "gym"] as const).map((key) => {
+              const row = pva.byDiscipline[key];
+              const distText =
+                row.unit === "sesiones"
+                  ? `${row.actualActivitiesCount}/${row.plannedSessions} ses.`
+                  : `${row.actualDistance}/${row.plannedDistance} ${row.unit}`;
+              return (
+                <li
+                  key={key}
+                  className="flex items-center justify-between gap-2"
+                >
+                  <span>
+                    {row.label} ({row.completedPlanSessions}/{row.plannedSessions}):
+                  </span>
+                  <strong className="text-foreground">
+                    {distText} · {row.actualMinutes}/{row.plannedMinutes}m (
+                    {fmtPct(row.compliancePct)})
+                  </strong>
+                </li>
+              );
+            })}
+            {(pva.byDiscipline.brick.plannedSessions > 0 ||
+              vol.bricks.sessions > 0) && (
+              <li className="flex items-center justify-between gap-2">
+                <span>
+                  Bricks ({pva.byDiscipline.brick.completedPlanSessions}/
+                  {pva.byDiscipline.brick.plannedSessions}):
+                </span>
+                <strong className="text-foreground">
+                  {pva.byDiscipline.brick.actualMinutes}/
+                  {pva.byDiscipline.brick.plannedMinutes}m (
+                  {fmtPct(pva.byDiscipline.brick.compliancePct)})
+                </strong>
+              </li>
+            )}
           </ul>
         </Card>
 
-        <Card className="p-4 space-y-2">
+        <Card className="p-4 space-y-2.5">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            <Flame className="size-3.5 text-primary" />
-            <span>Fuerza / Gimnasio</span>
+            <Gauge className="size-3.5 text-primary" />
+            <span>Evolution Pro &amp; Fuerza</span>
           </div>
-          <ul className="space-y-1 text-xs text-muted-foreground tabular-nums">
-            <li className="flex justify-between">
-              <span>Sesiones completadas:</span>
-              <strong className="text-foreground">{summary.strength.sessionsCount}</strong>
+          <ul className="space-y-1.5 text-xs text-muted-foreground tabular-nums">
+            <li className="flex justify-between gap-2">
+              <span>Ciclismo Indoor (Evolution Pro):</span>
+              <strong className="text-foreground">
+                {evo.sessionsCount} ses. · {evo.distanceKm} km
+              </strong>
             </li>
-            <li className="flex justify-between">
-              <span>Series registradas:</span>
-              <strong className="text-foreground">{summary.strength.totalSets}</strong>
+            <li className="flex justify-between gap-2">
+              <span>Consola (RPM / Vel. / Cal):</span>
+              <strong className="text-foreground">
+                {evo.avgCadenceRpm !== null ? `${evo.avgCadenceRpm} rpm` : "—"} ·{" "}
+                {evo.avgSpeedKmh !== null ? `${evo.avgSpeedKmh} km/h` : "—"} ·{" "}
+                {evo.totalCaloriesKcal > 0 ? `${evo.totalCaloriesKcal} kcal` : "—"}
+              </strong>
             </li>
-            <li className="flex justify-between">
-              <span>Volumen total levantado:</span>
-              <strong className="text-foreground">{summary.strength.totalVolumeKg} kg</strong>
+            <li className="flex justify-between gap-2">
+              <span>Gimnasio (Sesiones / Series):</span>
+              <strong className="text-foreground">
+                {summary.strength.sessionsCount} ses. · {summary.strength.totalSets} series (
+                {summary.strength.totalVolumeKg} kg)
+              </strong>
             </li>
           </ul>
         </Card>
 
-        <Card className="p-4 space-y-2">
+        <Card className="p-4 space-y-2.5">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             <Footprints className="size-3.5 text-primary" />
             <span>Promedios de Bienestar</span>
           </div>
-          <ul className="space-y-1 text-xs text-muted-foreground tabular-nums">
+          <ul className="space-y-1.5 text-xs text-muted-foreground tabular-nums">
             <li className="flex justify-between">
               <span>Sueño promedio:</span>
               <strong className="text-foreground">

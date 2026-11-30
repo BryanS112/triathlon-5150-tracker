@@ -23,6 +23,69 @@ export interface WeeklyVolumePoint {
   brick: number;
 }
 
+export interface EvolutionProWeekStats {
+  sessionsCount: number;
+  durationMin: number;
+  durationSecRemainder: number;
+  distanceKm: number;
+  avgCadenceRpm: number | null;
+  avgSpeedKmh: number | null;
+  totalCaloriesKcal: number;
+  latestResistanceLevel: string | null;
+}
+
+export interface DisciplinePlannedVsActual {
+  discipline: "run" | "bike" | "swim" | "gym" | "brick";
+  label: string;
+  unit: "km" | "m" | "sesiones";
+  plannedSessions: number;
+  completedPlanSessions: number;
+  actualActivitiesCount: number;
+  plannedMinutes: number;
+  actualMinutes: number;
+  actualSecondsRemainder: number;
+  plannedDistance: number;
+  actualDistance: number;
+  plannedLoadSrpe: number;
+  actualLoadSrpe: number;
+  compliancePct: number | null;
+  sessionCompliancePct: number | null;
+  durationCompliancePct: number | null;
+  distanceCompliancePct: number | null;
+}
+
+export interface PlannedVsActualWeek {
+  plannedSessionsCount: number;
+  completedPlanSessionsCount: number;
+  partialPlanSessionsCount: number;
+  skippedPlanSessionsCount: number;
+  pendingPlanSessionsCount: number;
+  actualActivitiesCount: number;
+  sessionCompliancePct: number | null;
+
+  plannedMinutes: number;
+  actualMinutes: number;
+  actualSecondsRemainder: number;
+  durationCompliancePct: number | null;
+
+  plannedDistanceKm: number;
+  actualDistanceKm: number;
+  distanceCompliancePct: number | null;
+
+  plannedLoadSrpe: number;
+  actualLoadSrpe: number;
+  loadCompliancePct: number | null;
+
+  byDiscipline: {
+    bike: DisciplinePlannedVsActual;
+    run: DisciplinePlannedVsActual;
+    swim: DisciplinePlannedVsActual;
+    gym: DisciplinePlannedVsActual;
+    brick: DisciplinePlannedVsActual;
+  };
+  evolutionPro: EvolutionProWeekStats;
+}
+
 export interface WeekKpis {
   plannedCount: number;
   completedCount: number;
@@ -35,6 +98,7 @@ export interface WeekKpis {
   acuteLoad7d: number;
   chronicLoadWeeklyAvg: number;
   acuteChronicRatio: number | null;
+  plannedVsActual: PlannedVsActualWeek;
 }
 
 export interface DashboardMetrics {
@@ -50,6 +114,292 @@ const MONTHS_SHORT = [
 ];
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
+
+/**
+ * Construye el comparativo semanal Planificado vs. Real (sesiones, tiempo, distancia,
+ * carga sRPE, desglose por disciplina y telemetría de bicicleta estática Evolution Pro).
+ * - Funciona de forma segura con 0 sesiones planificadas o 0 completadas (sin inventar datos).
+ */
+export function buildPlannedVsActualWeek(
+  weekActivities: CompletedActivity[],
+  plannedThisWeek: PlannedSession[]
+): PlannedVsActualWeek {
+  const actionablePlanned = plannedThisWeek.filter(
+    (s) => s.discipline !== "rest" && s.status !== "rescheduled"
+  );
+
+  const plannedSessionsCount = actionablePlanned.length;
+  const completedPlanSessionsCount = actionablePlanned.filter(
+    (s) => s.status === "completed"
+  ).length;
+  const partialPlanSessionsCount = actionablePlanned.filter(
+    (s) => s.status === "partial"
+  ).length;
+  const skippedPlanSessionsCount = actionablePlanned.filter(
+    (s) => s.status === "skipped"
+  ).length;
+  const pendingPlanSessionsCount = actionablePlanned.filter(
+    (s) => s.status === "planned"
+  ).length;
+
+  const sessionCompliancePct =
+    plannedSessionsCount > 0
+      ? Math.round(
+          ((completedPlanSessionsCount + partialPlanSessionsCount * 0.5) /
+            plannedSessionsCount) *
+            100
+        )
+      : null;
+
+  const parents = weekActivities.filter((a) => a.parent_brick_id === null);
+  const actualActivitiesCount = parents.length;
+
+  const plannedMinutes = actionablePlanned.reduce(
+    (acc, s) => acc + (s.target_duration_min ?? 0),
+    0
+  );
+  const rawParentMin = parents.reduce((acc, a) => acc + a.duration_min, 0);
+  const rawParentSec = parents.reduce(
+    (acc, a) => acc + (a.duration_sec ?? 0),
+    0
+  );
+  const actualMinutes = rawParentMin + Math.floor(rawParentSec / 60);
+  const actualSecondsRemainder = rawParentSec % 60;
+  const actualTotalMinFloat = rawParentMin + rawParentSec / 60;
+
+  const durationCompliancePct =
+    plannedMinutes > 0
+      ? Math.round((actualTotalMinFloat / plannedMinutes) * 100)
+      : null;
+
+  const plannedDistanceKm = round1(
+    actionablePlanned.reduce(
+      (acc, s) => acc + Number(s.target_distance_km ?? 0),
+      0
+    )
+  );
+
+  const brickParentsWithSegments = new Set(
+    weekActivities
+      .filter((a) => a.parent_brick_id !== null)
+      .map((a) => a.parent_brick_id as string)
+  );
+
+  let actualDistanceKmSum = 0;
+  for (const a of weekActivities) {
+    if (a.discipline === "brick" && brickParentsWithSegments.has(a.id)) {
+      continue;
+    }
+    actualDistanceKmSum += Number(a.distance_km ?? 0);
+  }
+  const actualDistanceKm = round1(actualDistanceKmSum);
+
+  const distanceCompliancePct =
+    plannedDistanceKm > 0
+      ? Math.round((actualDistanceKm / plannedDistanceKm) * 100)
+      : null;
+
+  const plannedLoadSrpe = actionablePlanned.reduce(
+    (acc, s) => acc + (s.target_duration_min ?? 0) * (s.target_rpe ?? 0),
+    0
+  );
+  const actualLoadSrpe = parents.reduce(
+    (acc, a) => acc + (a.session_load ?? (a.rpe ?? 0) * a.duration_min),
+    0
+  );
+  const loadCompliancePct =
+    plannedLoadSrpe > 0
+      ? Math.round((actualLoadSrpe / plannedLoadSrpe) * 100)
+      : null;
+
+  const buildDisciplineRow = (
+    discipline: "run" | "bike" | "swim" | "gym" | "brick",
+    label: string,
+    unit: "km" | "m" | "sesiones"
+  ): DisciplinePlannedVsActual => {
+    const planForD = actionablePlanned.filter(
+      (s) => s.discipline === discipline
+    );
+    const dPlannedSessions = planForD.length;
+    const dCompletedPlan = planForD.filter(
+      (s) => s.status === "completed"
+    ).length;
+    const dPartialPlan = planForD.filter((s) => s.status === "partial").length;
+
+    const actualForD =
+      discipline === "brick" || discipline === "gym"
+        ? weekActivities.filter(
+            (a) => a.discipline === discipline && a.parent_brick_id === null
+          )
+        : weekActivities.filter((a) => a.discipline === discipline);
+
+    const dActualCount = actualForD.length;
+    const dPlannedMin = planForD.reduce(
+      (acc, s) => acc + (s.target_duration_min ?? 0),
+      0
+    );
+    const dRawMin = actualForD.reduce((acc, a) => acc + a.duration_min, 0);
+    const dRawSec = actualForD.reduce(
+      (acc, a) => acc + (a.duration_sec ?? 0),
+      0
+    );
+    const dActualMin = dRawMin + Math.floor(dRawSec / 60);
+    const dActualSecRem = dRawSec % 60;
+    const dActualMinFloat = dRawMin + dRawSec / 60;
+
+    const dPlannedRawKm = planForD.reduce(
+      (acc, s) => acc + Number(s.target_distance_km ?? 0),
+      0
+    );
+    const dActualRawKm = actualForD.reduce(
+      (acc, a) => acc + Number(a.distance_km ?? 0),
+      0
+    );
+
+    const dPlannedDist =
+      discipline === "swim"
+        ? Math.round(dPlannedRawKm * 1000)
+        : discipline === "gym"
+          ? 0
+          : round1(dPlannedRawKm);
+    const dActualDist =
+      discipline === "swim"
+        ? Math.round(dActualRawKm * 1000)
+        : discipline === "gym"
+          ? 0
+          : round1(dActualRawKm);
+
+    const dPlannedLoad = planForD.reduce(
+      (acc, s) => acc + (s.target_duration_min ?? 0) * (s.target_rpe ?? 0),
+      0
+    );
+    const dActualLoad = actualForD.reduce(
+      (acc, a) => acc + (a.session_load ?? (a.rpe ?? 0) * a.duration_min),
+      0
+    );
+
+    const dSessionPct =
+      dPlannedSessions > 0
+        ? Math.round(
+            ((dCompletedPlan + dPartialPlan * 0.5) / dPlannedSessions) * 100
+          )
+        : null;
+    const dDurationPct =
+      dPlannedMin > 0
+        ? Math.round((dActualMinFloat / dPlannedMin) * 100)
+        : null;
+    const dDistancePct =
+      dPlannedDist > 0 ? Math.round((dActualDist / dPlannedDist) * 100) : null;
+
+    const dCompliancePct = dDurationPct ?? dDistancePct ?? dSessionPct;
+
+    return {
+      discipline,
+      label,
+      unit,
+      plannedSessions: dPlannedSessions,
+      completedPlanSessions: dCompletedPlan,
+      actualActivitiesCount: dActualCount,
+      plannedMinutes: dPlannedMin,
+      actualMinutes: dActualMin,
+      actualSecondsRemainder: dActualSecRem,
+      plannedDistance: dPlannedDist,
+      actualDistance: dActualDist,
+      plannedLoadSrpe: dPlannedLoad,
+      actualLoadSrpe: dActualLoad,
+      compliancePct: dCompliancePct,
+      sessionCompliancePct: dSessionPct,
+      durationCompliancePct: dDurationPct,
+      distanceCompliancePct: dDistancePct,
+    };
+  };
+
+  // Estadísticas dedicadas de Ciclismo Indoor (Evolution Pro)
+  const stationaryBikes = weekActivities.filter(
+    (a) =>
+      a.discipline === "bike" &&
+      (a.bike_type === "stationary" ||
+        a.calories_kcal != null ||
+        Boolean(a.resistance_level?.trim()) ||
+        a.duration_sec != null)
+  );
+  const stRawMin = stationaryBikes.reduce((acc, a) => acc + a.duration_min, 0);
+  const stRawSec = stationaryBikes.reduce(
+    (acc, a) => acc + (a.duration_sec ?? 0),
+    0
+  );
+  const stWithCadence = stationaryBikes.filter(
+    (a) => a.avg_cadence != null && a.avg_cadence > 0
+  );
+  const stWithSpeed = stationaryBikes.filter(
+    (a) => a.avg_speed_kmh != null && Number(a.avg_speed_kmh) > 0
+  );
+  const latestResistance =
+    [...stationaryBikes]
+      .reverse()
+      .find((a) => a.resistance_level?.trim())
+      ?.resistance_level?.trim() ?? null;
+
+  const evolutionPro: EvolutionProWeekStats = {
+    sessionsCount: stationaryBikes.length,
+    durationMin: stRawMin + Math.floor(stRawSec / 60),
+    durationSecRemainder: stRawSec % 60,
+    distanceKm: round1(
+      stationaryBikes.reduce((acc, a) => acc + Number(a.distance_km ?? 0), 0)
+    ),
+    avgCadenceRpm:
+      stWithCadence.length > 0
+        ? Math.round(
+            stWithCadence.reduce(
+              (acc, a) => acc + Number(a.avg_cadence ?? 0),
+              0
+            ) / stWithCadence.length
+          )
+        : null,
+    avgSpeedKmh:
+      stWithSpeed.length > 0
+        ? round1(
+            stWithSpeed.reduce(
+              (acc, a) => acc + Number(a.avg_speed_kmh ?? 0),
+              0
+            ) / stWithSpeed.length
+          )
+        : null,
+    totalCaloriesKcal: stationaryBikes.reduce(
+      (acc, a) => acc + (a.calories_kcal ?? 0),
+      0
+    ),
+    latestResistanceLevel: latestResistance,
+  };
+
+  return {
+    plannedSessionsCount,
+    completedPlanSessionsCount,
+    partialPlanSessionsCount,
+    skippedPlanSessionsCount,
+    pendingPlanSessionsCount,
+    actualActivitiesCount,
+    sessionCompliancePct,
+    plannedMinutes,
+    actualMinutes,
+    actualSecondsRemainder,
+    durationCompliancePct,
+    plannedDistanceKm,
+    actualDistanceKm,
+    distanceCompliancePct,
+    plannedLoadSrpe,
+    actualLoadSrpe,
+    loadCompliancePct,
+    byDiscipline: {
+      bike: buildDisciplineRow("bike", "Ciclismo", "km"),
+      run: buildDisciplineRow("run", "Carrera", "km"),
+      swim: buildDisciplineRow("swim", "Natación", "m"),
+      gym: buildDisciplineRow("gym", "Gimnasio", "sesiones"),
+      brick: buildDisciplineRow("brick", "Brick", "km"),
+    },
+    evolutionPro,
+  };
+}
 
 /**
  * Calcula todas las métricas del Dashboard exclusivamente a partir de registros reales.
@@ -139,43 +489,30 @@ export function buildDashboardMetrics(
     (a) => a.activity_date >= weekStartISO && a.activity_date <= weekEndISO
   );
 
-  const planned = plannedThisWeek.filter(
-    (s) => s.discipline !== "rest" && s.status !== "rescheduled"
+  const plannedVsActual = buildPlannedVsActualWeek(
+    weekActivities,
+    plannedThisWeek
   );
-  const completed = planned.filter((s) => s.status === "completed");
-
-  let runKm = 0;
-  let bikeKm = 0;
-  let swimKm = 0;
-  for (const a of weekActivities) {
-    if (a.discipline === "brick") continue;
-    const km = Number(a.distance_km ?? 0);
-    if (a.discipline === "run") runKm += km;
-    if (a.discipline === "bike") bikeKm += km;
-    if (a.discipline === "swim") swimKm += km;
-  }
 
   const acuteLoad7d = rollingSum(0, 7);
   const chronicWeeklyAvg = rollingSum(0, 28) / 4;
 
   const week: WeekKpis = {
-    plannedCount: planned.length,
-    completedCount: completed.length,
-    compliancePct:
-      planned.length > 0
-        ? Math.round((completed.length / planned.length) * 100)
-        : null,
-    totalMinutes: weekActivities
-      .filter((a) => a.parent_brick_id === null)
-      .reduce((acc, a) => acc + a.duration_min, 0),
-    runKm: round1(runKm),
-    bikeKm: round1(bikeKm),
-    swimM: Math.round(swimKm * 1000),
-    gymSessions: weekActivities.filter((a) => a.discipline === "gym").length,
+    plannedCount: plannedVsActual.plannedSessionsCount,
+    completedCount: plannedVsActual.completedPlanSessionsCount,
+    compliancePct: plannedVsActual.sessionCompliancePct,
+    totalMinutes: plannedVsActual.actualMinutes,
+    runKm: plannedVsActual.byDiscipline.run.actualDistance,
+    bikeKm: plannedVsActual.byDiscipline.bike.actualDistance,
+    swimM: plannedVsActual.byDiscipline.swim.actualDistance,
+    gymSessions: plannedVsActual.byDiscipline.gym.actualActivitiesCount,
     acuteLoad7d: Math.round(acuteLoad7d),
     chronicLoadWeeklyAvg: Math.round(chronicWeeklyAvg),
     acuteChronicRatio:
-      chronicWeeklyAvg > 0 ? Math.round((acuteLoad7d / chronicWeeklyAvg) * 100) / 100 : null,
+      chronicWeeklyAvg > 0
+        ? Math.round((acuteLoad7d / chronicWeeklyAvg) * 100) / 100
+        : null,
+    plannedVsActual,
   };
 
   return {
@@ -186,8 +523,13 @@ export function buildDashboardMetrics(
   };
 }
 
-export function formatMinutes(totalMinutes: number): string {
-  const h = Math.floor(totalMinutes / 60);
-  const m = totalMinutes % 60;
+export function formatMinutes(totalMinutes: number, extraSec = 0): string {
+  const safeMin = Math.max(0, Math.floor(totalMinutes));
+  const h = Math.floor(safeMin / 60);
+  const m = safeMin % 60;
+  if (extraSec > 0 && h === 0) {
+    return `${m}m ${String(extraSec).padStart(2, "0")}s`;
+  }
   return `${h}h ${String(m).padStart(2, "0")}m`;
 }
+

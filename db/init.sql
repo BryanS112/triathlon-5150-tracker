@@ -51,7 +51,7 @@ create table if not exists public.planned_sessions (
   title text not null,
   target_duration_min integer check (target_duration_min >= 0),
   target_distance_km numeric(6,2) check (target_distance_km >= 0),
-  target_rpe integer check (target_rpe between 1 and 10),
+  target_rpe numeric(3,1) check (target_rpe between 1 and 10),
   notes text,
   status text not null default 'planned' check (status in ('planned', 'completed', 'partial', 'skipped', 'rescheduled')),
   notion_page_id text,

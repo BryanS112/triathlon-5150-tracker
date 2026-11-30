@@ -9,10 +9,13 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Download,
+  FileText,
   FileUp,
   Loader2,
   Plug,
   RefreshCw,
+  Send,
   Unplug,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -23,8 +26,10 @@ import { Label } from "@/components/ui/label";
 import { SyncStravaButton } from "@/components/integrations/SyncStravaButton";
 import {
   disconnectProvider,
+  exportPlannedSessionsForNotion,
   generateIcsToken,
   saveNotionConfig,
+  syncAllPlannedToNotion,
 } from "@/app/(app)/integrations/actions";
 import { cn } from "@/lib/utils";
 import type { IntegrationProvider } from "@/types/database";
@@ -127,6 +132,60 @@ export function IntegrationsView(props: IntegrationsViewProps) {
   const [copied, setCopied] = React.useState(false);
   const [notionToken, setNotionToken] = React.useState("");
   const [notionDb, setNotionDb] = React.useState("");
+  const [notionStatusMsg, setNotionStatusMsg] = React.useState<string | null>(
+    null
+  );
+
+  const handleSyncAllNotion = () => {
+    setError(null);
+    setNotionStatusMsg(null);
+    startTransition(async () => {
+      const res = await syncAllPlannedToNotion();
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setNotionStatusMsg(
+        `Sincronización completada: ${res.data.created} páginas nuevas y ${res.data.updated} actualizadas (${res.data.total} sesiones en total).`
+      );
+      router.refresh();
+    });
+  };
+
+  const handleExportNotionFile = (format: "csv" | "md") => {
+    setError(null);
+    setNotionStatusMsg(null);
+    startTransition(async () => {
+      const res = await exportPlannedSessionsForNotion();
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      const content = format === "csv" ? res.data.csv : res.data.markdown;
+      const mime =
+        format === "csv"
+          ? "text/csv;charset=utf-8;"
+          : "text/markdown;charset=utf-8;";
+      const filename =
+        format === "csv"
+          ? "plan-fase1-notion-calendar.csv"
+          : "plan-fase1-notion.md";
+
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      setNotionStatusMsg(
+        `Archivo ${filename} descargado (${res.data.count} sesiones con horario 06:00/18:00 y rutina completa).`
+      );
+    });
+  };
 
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>) => {
     setError(null);
@@ -241,12 +300,12 @@ export function IntegrationsView(props: IntegrationsViewProps) {
           )}
         </Card>
 
-        {/* Google Calendar (.ics) */}
+        {/* Calendario iPhone / Google (.ics) */}
         <Card className="space-y-4 p-4">
           <CardHeader
             icon={CalendarDays}
-            title="Google Calendar (.ics)"
-            description="Suscribe tu calendario de sesiones planificadas mediante un enlace privado."
+            title="Calendario iPhone y Google (.ics)"
+            description="Suscribe tu plan de doble jornada (06:00 y 18:00, America/Bogota) en el Calendario de tu iPhone o Google Calendar."
             connected={Boolean(props.icsUrl)}
           />
 
@@ -303,11 +362,18 @@ export function IntegrationsView(props: IntegrationsViewProps) {
           </div>
 
           <ol className="list-decimal space-y-0.5 pl-4 text-xs text-muted-foreground">
-            <li>Copia el enlace privado (no lo compartas).</li>
+            <li>Copia el enlace privado de arriba.</li>
             <li>
-              En Google Calendar abre <strong>Otros calendarios → Desde URL</strong>.
+              <strong>En iPhone:</strong> abre{" "}
+              <em>
+                Configuración → Apps → Calendario → Cuentas → Agregar cuenta → Otra → Agregar calendario suscrito
+              </em>{" "}
+              y pega la URL.
             </li>
-            <li>Pega el enlace y pulsa «Agregar calendario».</li>
+            <li>
+              <strong>En Google Calendar:</strong> abre{" "}
+              <strong>Otros calendarios → Desde URL</strong> y pega el enlace.
+            </li>
           </ol>
           {props.icsUrl && !props.appUrl && (
             <Notice ok={false}>
@@ -329,23 +395,35 @@ export function IntegrationsView(props: IntegrationsViewProps) {
           />
 
           {props.notionConnected ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-muted-foreground tabular-nums">
-                Base de datos {props.notionDatabaseId ?? ""}
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={pending}
-                onClick={() => disconnect("notion")}
-                className="text-muted-foreground hover:text-destructive"
-              >
-                <Unplug className="size-4" />
-                <span>Desconectar</span>
-              </Button>
-              <p className="w-full text-xs text-muted-foreground">
-                Usa «Enviar semana a Notion» en el{" "}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={pending}
+                  onClick={handleSyncAllNotion}
+                >
+                  {pending ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Send className="size-4" />
+                  )}
+                  <span>Sincronizar plan completo (8 semanas) a Notion</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={pending}
+                  onClick={() => disconnect("notion")}
+                  className="text-muted-foreground hover:text-destructive"
+                >
+                  <Unplug className="size-4" />
+                  <span>Desconectar ({props.notionDatabaseId ?? "DB"})</span>
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                También puedes sincronizar semana por semana desde el{" "}
                 <Link href="/calendar" className="text-primary underline-offset-4 hover:underline">
                   Calendario
                 </Link>
@@ -395,17 +473,51 @@ export function IntegrationsView(props: IntegrationsViewProps) {
             </form>
           )}
 
+          {notionStatusMsg && <Notice ok>{notionStatusMsg}</Notice>}
+
+          <div className="space-y-2 rounded-lg border border-border bg-secondary/35 p-3">
+            <p className="text-xs font-semibold text-foreground">
+              Exportación directa para Notion / Notion Calendar (sin API token)
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              Descarga las 8 semanas con columnas{" "}
+              <code>Name, Date, Hora, Disciplina, Duración, RPE, Detalle / Rutina, Estado</code>{" "}
+              listas para importar en Notion con <em>Import → CSV</em> o <em>Markdown</em>.
+            </p>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={pending}
+                onClick={() => handleExportNotionFile("csv")}
+              >
+                <Download className="size-3.5" />
+                <span>Descargar CSV (Notion Calendar)</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={pending}
+                onClick={() => handleExportNotionFile("md")}
+              >
+                <FileText className="size-3.5" />
+                <span>Descargar Markdown</span>
+              </Button>
+            </div>
+          </div>
+
           <div className="rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
             <p className="mb-1 font-medium text-foreground">
-              Propiedades esperadas en la base:
+              Propiedades compatibles en Notion (detección automática):
             </p>
             <ul className="space-y-0.5">
-              <li><code>Nombre</code> (título)</li>
-              <li><code>Fecha</code> (fecha)</li>
-              <li><code>Disciplina</code> (selección)</li>
-              <li><code>Estado</code> (selección)</li>
-              <li><code>Duración (min)</code> (número)</li>
-              <li><code>Notas</code> (texto)</li>
+              <li><code>Name</code> o <code>Nombre</code> (título)</li>
+              <li><code>Date</code> o <code>Fecha</code> (fecha con hora 06:00 / 18:00)</li>
+              <li><code>Hora</code>, <code>Disciplina</code>, <code>Duración</code> / <code>Duración (min)</code>, <code>RPE</code></li>
+              <li><code>Detalle / Rutina</code> o <code>Notas</code> (texto + cuerpo de página)</li>
+              <li><code>Estado</code> (selección / status)</li>
             </ul>
             <p className="mt-1.5">
               Comparte la base con tu integración desde «Conexiones» en Notion.

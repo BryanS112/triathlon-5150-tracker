@@ -110,7 +110,7 @@ export function validatePlanJson(input: unknown): PlanValidation {
 
     const duration = optionalNumber(r.target_duration_min, "target_duration_min", prefix, errors, { min: 0, integer: true });
     const distance = optionalNumber(r.target_distance_km, "target_distance_km", prefix, errors, { min: 0 });
-    const rpe = optionalNumber(r.target_rpe, "target_rpe", prefix, errors, { min: 1, max: 10, integer: true });
+    const rpe = optionalNumber(r.target_rpe, "target_rpe", prefix, errors, { min: 1, max: 10 });
 
     let notes: string | null = null;
     if (r.notes !== null && r.notes !== undefined) {

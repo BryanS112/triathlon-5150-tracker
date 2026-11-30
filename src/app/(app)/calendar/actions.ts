@@ -90,7 +90,7 @@ function validateSessionInput(
   const rpeCheck = validateOptionalNumber(
     input.target_rpe,
     "El RPE objetivo",
-    { min: 1, max: 10, integer: true }
+    { min: 1, max: 10, decimals: 1 }
   );
   if (!rpeCheck.ok) return { valid: false, error: rpeCheck.error };
 

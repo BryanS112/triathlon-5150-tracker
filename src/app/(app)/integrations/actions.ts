@@ -331,25 +331,194 @@ const NOTION_HEADERS = (token: string) => ({
   "Content-Type": "application/json",
 });
 
-function buildNotionProperties(s: PlannedSession) {
-  const properties: Record<string, unknown> = {
-    Nombre: { title: [{ text: { content: s.title.slice(0, 200) } }] },
-    Fecha: {
-      date: s.scheduled_time
-        ? {
-            start: `${s.scheduled_date}T${s.scheduled_time.slice(0, 5)}:00`,
-            time_zone: "America/Bogota",
-          }
-        : { start: s.scheduled_date },
-    },
-    Disciplina: { select: { name: DISCIPLINE_CONFIG[s.discipline].label } },
-    Estado: { select: { name: SESSION_STATUS_CONFIG[s.status].label } },
-    "Duración (min)": { number: s.target_duration_min ?? null },
-    Notas: {
-      rich_text: s.notes ? [{ text: { content: s.notes.slice(0, 2000) } }] : [],
-    },
-  };
+type NotionSchemaProps = Record<string, { type?: string }>;
+
+function findPropByNameOrType(
+  schema: NotionSchemaProps | null,
+  candidates: string[],
+  expectedType?: string
+): { name: string; type: string } | null {
+  if (!schema) return null;
+  const entries = Object.entries(schema);
+  for (const cand of candidates) {
+    const found = entries.find(
+      ([k, v]) =>
+        k.toLowerCase() === cand.toLowerCase() &&
+        (!expectedType || v.type === expectedType)
+    );
+    if (found) return { name: found[0], type: found[1].type ?? "" };
+  }
+  if (expectedType) {
+    const fallback = entries.find(([, v]) => v.type === expectedType);
+    if (fallback) return { name: fallback[0], type: fallback[1].type ?? "" };
+  }
+  return null;
+}
+
+function setFlexibleNotionField(
+  properties: Record<string, unknown>,
+  schema: NotionSchemaProps | null,
+  candidates: string[],
+  textValue: string,
+  numValue?: number | null
+) {
+  if (!schema) return;
+  const entries = Object.entries(schema);
+  for (const cand of candidates) {
+    const match = entries.find(([k]) => k.toLowerCase() === cand.toLowerCase());
+    if (!match) continue;
+    const [propName, meta] = match;
+    const t = meta.type;
+    if (t === "number") {
+      properties[propName] = { number: numValue ?? null };
+      return;
+    }
+    if (t === "select") {
+      if (textValue) properties[propName] = { select: { name: textValue } };
+      return;
+    }
+    if (t === "status") {
+      if (textValue) properties[propName] = { status: { name: textValue } };
+      return;
+    }
+    if (t === "rich_text") {
+      properties[propName] = {
+        rich_text: textValue
+          ? [{ text: { content: textValue.slice(0, 2000) } }]
+          : [],
+      };
+      return;
+    }
+  }
+}
+
+function buildNotionProperties(
+  s: PlannedSession,
+  schema: NotionSchemaProps | null = null
+) {
+  const time = s.scheduled_time ? s.scheduled_time.slice(0, 5) : null;
+  const discLabel = DISCIPLINE_CONFIG[s.discipline].label;
+  const statusLabel = SESSION_STATUS_CONFIG[s.status].label;
+  const titleWithTime = time ? `${time} · ${s.title}` : s.title;
+  const dateObj = time
+    ? {
+        start: `${s.scheduled_date}T${time}:00`,
+        time_zone: "America/Bogota",
+      }
+    : { start: s.scheduled_date };
+
+  if (!schema) {
+    return {
+      Nombre: { title: [{ text: { content: titleWithTime.slice(0, 200) } }] },
+      Fecha: { date: dateObj },
+      Disciplina: { select: { name: discLabel } },
+      Estado: { select: { name: statusLabel } },
+      "Duración (min)": { number: s.target_duration_min ?? null },
+      Notas: {
+        rich_text: s.notes ? [{ text: { content: s.notes.slice(0, 2000) } }] : [],
+      },
+    };
+  }
+
+  const properties: Record<string, unknown> = {};
+  const titleProp = findPropByNameOrType(
+    schema,
+    ["Name", "Nombre", "Título", "Sesion", "Sesión"],
+    "title"
+  );
+  if (titleProp) {
+    properties[titleProp.name] = {
+      title: [{ text: { content: titleWithTime.slice(0, 200) } }],
+    };
+  }
+
+  const dateProp = findPropByNameOrType(
+    schema,
+    ["Date", "Fecha"],
+    "date"
+  );
+  if (dateProp) {
+    properties[dateProp.name] = { date: dateObj };
+  }
+
+  setFlexibleNotionField(properties, schema, ["Hora", "Time", "Horario"], time ?? "");
+  setFlexibleNotionField(
+    properties,
+    schema,
+    ["Disciplina", "Discipline", "Tipo"],
+    discLabel
+  );
+  setFlexibleNotionField(
+    properties,
+    schema,
+    ["Estado", "Status"],
+    statusLabel
+  );
+  setFlexibleNotionField(
+    properties,
+    schema,
+    ["Duración", "Duración (min)", "Duracion", "Duration"],
+    s.target_duration_min != null ? `${s.target_duration_min} min` : "",
+    s.target_duration_min ?? null
+  );
+  setFlexibleNotionField(
+    properties,
+    schema,
+    ["RPE", "RPE objetivo"],
+    s.target_rpe != null ? String(s.target_rpe) : "",
+    s.target_rpe != null ? Number(s.target_rpe) : null
+  );
+  setFlexibleNotionField(
+    properties,
+    schema,
+    ["Detalle / Rutina", "Notas", "Rutina", "Detalle", "Notes"],
+    s.notes ?? ""
+  );
+
   return properties;
+}
+
+function buildNotionPageChildren(s: PlannedSession) {
+  const time = s.scheduled_time ? s.scheduled_time.slice(0, 5) : "Sin hora";
+  const discLabel = DISCIPLINE_CONFIG[s.discipline].label;
+  const summaryLine = `Disciplina: ${discLabel} · Fecha: ${s.scheduled_date} (${time}) · Duración: ${s.target_duration_min ?? 0} min · RPE: ${s.target_rpe ?? "—"}/10`;
+  const blocks: Array<Record<string, unknown>> = [
+    {
+      object: "block",
+      type: "paragraph",
+      paragraph: {
+        rich_text: [{ type: "text", text: { content: summaryLine } }],
+      },
+    },
+  ];
+  if (s.notes) {
+    blocks.push({
+      object: "block",
+      type: "paragraph",
+      paragraph: {
+        rich_text: [{ type: "text", text: { content: s.notes.slice(0, 2000) } }],
+      },
+    });
+  }
+  return blocks;
+}
+
+async function fetchNotionDatabaseSchema(
+  token: string,
+  databaseId: string
+): Promise<NotionSchemaProps | null> {
+  try {
+    const res = await fetch(`https://api.notion.com/v1/databases/${databaseId}`, {
+      method: "GET",
+      headers: NOTION_HEADERS(token),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { properties?: NotionSchemaProps };
+    return data.properties ?? null;
+  } catch {
+    return null;
+  }
 }
 
 async function notionError(res: Response): Promise<string> {
@@ -357,9 +526,73 @@ async function notionError(res: Response): Promise<string> {
   if (res.status === 404)
     return "No se encontró la base de datos. Comparte la base con tu integración en Notion.";
   if (res.status === 400)
-    return "Las propiedades de la base no coinciden (Nombre, Fecha, Disciplina, Estado, Duración (min), Notas).";
+    return "Las propiedades de la base en Notion no coinciden o faltan columnas requeridas.";
   if (res.status === 429) return "Notion está limitando las solicitudes. Espera un momento.";
   return "Notion devolvió un error inesperado.";
+}
+
+async function syncSessionsListToNotion(
+  userId: string,
+  token: string,
+  databaseId: string,
+  sessions: PlannedSession[]
+): Promise<ActionResult<{ created: number; updated: number; total: number }>> {
+  const schema = await fetchNotionDatabaseSchema(token, databaseId);
+  let created = 0;
+  let updated = 0;
+
+  const createPage = async (s: PlannedSession): Promise<ActionResult> => {
+    const res = await fetch("https://api.notion.com/v1/pages", {
+      method: "POST",
+      headers: NOTION_HEADERS(token),
+      body: JSON.stringify({
+        parent: { database_id: databaseId },
+        properties: buildNotionProperties(s, schema),
+        children: buildNotionPageChildren(s),
+      }),
+      cache: "no-store",
+    });
+    if (!res.ok) return { ok: false, error: await notionError(res) };
+    const page = (await res.json()) as { id: string };
+    await sql`
+      update public.planned_sessions
+      set notion_page_id = ${page.id}
+      where id = ${s.id} and user_id = ${userId}
+    `;
+    created++;
+    return { ok: true, data: undefined };
+  };
+
+  try {
+    for (const s of sessions) {
+      if (s.notion_page_id) {
+        const res = await fetch(`https://api.notion.com/v1/pages/${s.notion_page_id}`, {
+          method: "PATCH",
+          headers: NOTION_HEADERS(token),
+          body: JSON.stringify({ properties: buildNotionProperties(s, schema) }),
+          cache: "no-store",
+        });
+        if (res.ok) {
+          updated++;
+          continue;
+        }
+        if (res.status === 404) {
+          const r = await createPage(s);
+          if (!r.ok) return r;
+          continue;
+        }
+        return { ok: false, error: await notionError(res) };
+      }
+      const r = await createPage(s);
+      if (!r.ok) return r;
+    }
+  } catch {
+    return { ok: false, error: "No se pudo conectar con Notion." };
+  }
+
+  revalidatePath("/calendar");
+  revalidatePath("/integrations");
+  return { ok: true, data: { created, updated, total: sessions.length } };
 }
 
 export async function syncWeekToNotion(
@@ -399,7 +632,7 @@ export async function syncWeekToNotion(
       where user_id = ${user.id}
         and scheduled_date >= ${weekStartISO}
         and scheduled_date <= ${weekEnd}
-      order by scheduled_date asc
+      order by scheduled_date asc, scheduled_time asc nulls last
     `;
   } catch (err) {
     return {
@@ -412,58 +645,152 @@ export async function syncWeekToNotion(
     };
   }
 
-  let created = 0;
-  let updated = 0;
+  const res = await syncSessionsListToNotion(user.id, token, databaseId, sessions);
+  if (!res.ok) return res;
+  return { ok: true, data: { created: res.data.created, updated: res.data.updated } };
+}
 
-  const createPage = async (s: PlannedSession): Promise<ActionResult> => {
-    const res = await fetch("https://api.notion.com/v1/pages", {
-      method: "POST",
-      headers: NOTION_HEADERS(token),
-      body: JSON.stringify({
-        parent: { database_id: databaseId },
-        properties: buildNotionProperties(s),
-      }),
-      cache: "no-store",
-    });
-    if (!res.ok) return { ok: false, error: await notionError(res) };
-    const page = (await res.json()) as { id: string };
-    await sql`
-      update public.planned_sessions
-      set notion_page_id = ${page.id}
-      where id = ${s.id} and user_id = ${user.id}
-    `;
-    created++;
-    return { ok: true, data: undefined };
-  };
+export async function syncAllPlannedToNotion(): Promise<
+  ActionResult<{ created: number; updated: number; total: number }>
+> {
+  const user = await getAuthenticatedUser();
+  if (!user) return { ok: false, error: NO_SESSION };
+
+  let token: string;
+  let databaseId: string;
+  let sessions: PlannedSession[];
 
   try {
-    for (const s of sessions) {
-      if (s.notion_page_id) {
-        const res = await fetch(`https://api.notion.com/v1/pages/${s.notion_page_id}`, {
-          method: "PATCH",
-          headers: NOTION_HEADERS(token),
-          body: JSON.stringify({ properties: buildNotionProperties(s) }),
-          cache: "no-store",
-        });
-        if (res.ok) {
-          updated++;
-          continue;
-        }
-        if (res.status === 404) {
-          const r = await createPage(s);
-          if (!r.ok) return r;
-          continue;
-        }
-        return { ok: false, error: await notionError(res) };
-      }
-      const r = await createPage(s);
-      if (!r.ok) return r;
+    const connRows = await sql<
+      { access_token: string | null; config: { database_id?: string } | null }[]
+    >`
+      select access_token, config
+      from public.integration_connections
+      where user_id = ${user.id} and provider = 'notion'
+      limit 1
+    `;
+    const conn = connRows[0];
+    const dbId = conn?.config?.database_id;
+    if (!conn?.access_token || !dbId) {
+      return {
+        ok: false,
+        error:
+          "Configura primero tu Token y Database ID de Notion, o usa los botones de descarga CSV / Markdown debajo.",
+      };
     }
-  } catch {
-    return { ok: false, error: "No se pudo conectar con Notion." };
+    token = conn.access_token;
+    databaseId = dbId;
+
+    sessions = await sql<PlannedSession[]>`
+      select *
+      from public.planned_sessions
+      where user_id = ${user.id}
+        and scheduled_date >= '2026-11-30'
+      order by scheduled_date asc, scheduled_time asc nulls last
+    `;
+  } catch (err) {
+    return {
+      ok: false,
+      error: sanitizeServerError(
+        "integrations/syncAllPlannedToNotion",
+        err,
+        "No se pudieron consultar las sesiones planificadas para sincronizar con Notion."
+      ),
+    };
   }
 
-  revalidatePath("/calendar");
-  return { ok: true, data: { created, updated } };
+  return await syncSessionsListToNotion(user.id, token, databaseId, sessions);
+}
+
+function escapeCsvCell(value: string): string {
+  const normalized = value.replace(/\r?\n/g, " ");
+  if (/[",\n;]/.test(normalized)) {
+    return `"${normalized.replace(/"/g, '""')}"`;
+  }
+  return normalized;
+}
+
+export async function exportPlannedSessionsForNotion(): Promise<
+  ActionResult<{ csv: string; markdown: string; count: number }>
+> {
+  const user = await getAuthenticatedUser();
+  if (!user) return { ok: false, error: NO_SESSION };
+
+  try {
+    const sessions = await sql<PlannedSession[]>`
+      select *
+      from public.planned_sessions
+      where user_id = ${user.id}
+        and scheduled_date >= '2026-11-30'
+      order by scheduled_date asc, scheduled_time asc nulls last
+    `;
+
+    const headers = [
+      "Name",
+      "Date",
+      "Hora",
+      "Disciplina",
+      "Duración",
+      "RPE",
+      "Detalle / Rutina",
+      "Estado",
+    ];
+    const csvRows: string[] = [headers.join(",")];
+    const mdLines: string[] = [
+      "# Plan Fase 1 · Base Híbrida (Sin Natación) — Brayan Sandoval",
+      "",
+      "**Vigencia:** `2026-11-30` al `2027-01-24` (8 semanas · 96 sesiones)",
+      "",
+      "| Name | Date | Hora | Disciplina | Duración | RPE | Detalle / Rutina | Estado |",
+      "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ];
+
+    for (const s of sessions) {
+      const time = s.scheduled_time ? s.scheduled_time.slice(0, 5) : "06:00";
+      const discLabel = DISCIPLINE_CONFIG[s.discipline].label;
+      const statusLabel = SESSION_STATUS_CONFIG[s.status].label;
+      const nameCol = `${time} · ${s.title}`;
+      const dateCol = `${s.scheduled_date}T${time}:00-05:00`;
+      const durCol = s.target_duration_min != null ? `${s.target_duration_min} min` : "";
+      const rpeCol = s.target_rpe != null ? String(s.target_rpe) : "";
+      const detailCol = s.notes ?? "";
+
+      csvRows.push(
+        [
+          escapeCsvCell(nameCol),
+          escapeCsvCell(dateCol),
+          escapeCsvCell(time),
+          escapeCsvCell(discLabel),
+          escapeCsvCell(durCol),
+          escapeCsvCell(rpeCol),
+          escapeCsvCell(detailCol),
+          escapeCsvCell(statusLabel),
+        ].join(",")
+      );
+
+      const safeMd = (txt: string) => txt.replace(/\|/g, "·").replace(/\r?\n/g, " ");
+      mdLines.push(
+        `| ${safeMd(nameCol)} | ${s.scheduled_date} ${time} | ${time} | ${discLabel} | ${durCol} | ${rpeCol} | ${safeMd(detailCol)} | ${statusLabel} |`
+      );
+    }
+
+    return {
+      ok: true,
+      data: {
+        csv: "\uFEFF" + csvRows.join("\r\n"),
+        markdown: mdLines.join("\n"),
+        count: sessions.length,
+      },
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: sanitizeServerError(
+        "integrations/exportPlannedSessionsForNotion",
+        err,
+        "No se pudo generar la exportación para Notion."
+      ),
+    };
+  }
 }
 

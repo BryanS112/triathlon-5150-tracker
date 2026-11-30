@@ -1,3 +1,4 @@
+import os from "node:os";
 import * as React from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
@@ -9,6 +10,31 @@ import {
   type IntegrationsViewProps,
 } from "@/components/integrations/IntegrationsView";
 import type { IntegrationConnectionSafe } from "@/types/database";
+
+function getPreferredLocalOrigin(): string {
+  const configured = getAppUrl();
+  if (configured) return configured;
+
+  const nets = os.networkInterfaces();
+  const candidates: string[] = [];
+  for (const entries of Object.values(nets)) {
+    if (!entries) continue;
+    for (const net of entries) {
+      if (net.family === "IPv4" && !net.internal && net.address) {
+        candidates.push(net.address);
+      }
+    }
+  }
+
+  const lanIp =
+    candidates.find((ip) => ip.startsWith("192.168.")) ||
+    candidates.find((ip) => ip.startsWith("100.")) ||
+    candidates.find((ip) => ip.startsWith("10.")) ||
+    candidates[0];
+
+  const port = process.env.PORT || "3000";
+  return lanIp ? `http://${lanIp}:${port}` : `http://localhost:${port}`;
+}
 
 export const metadata: Metadata = {
   title: "Integraciones",
@@ -41,14 +67,14 @@ async function IntegrationsContent({
   await connection();
   const { strava, error_detail } = await searchParams;
 
-  const appUrl = getAppUrl();
+  const appUrl = getPreferredLocalOrigin();
   const props: IntegrationsViewProps = {
     stravaConfigured: isStravaConfigured(),
     stravaConnected: false,
     stravaFlash: strava ?? null,
     stravaErrorDetail: error_detail ?? null,
     appUrl,
-    callbackUrl: `${appUrl || "http://localhost:3000"}/api/strava/callback`,
+    callbackUrl: `${appUrl}/api/strava/callback`,
     icsUrl: null,
     notionConnected: false,
     notionDatabaseId: null,

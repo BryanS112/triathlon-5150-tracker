@@ -210,9 +210,11 @@ export function buildPlannedVsActualWeek(
       ? Math.round((actualDistanceKm / plannedDistanceKm) * 100)
       : null;
 
-  const plannedLoadSrpe = actionablePlanned.reduce(
-    (acc, s) => acc + (s.target_duration_min ?? 0) * (s.target_rpe ?? 0),
-    0
+  const plannedLoadSrpe = Math.round(
+    actionablePlanned.reduce(
+      (acc, s) => acc + (s.target_duration_min ?? 0) * Number(s.target_rpe ?? 0),
+      0
+    )
   );
   const actualLoadSrpe = parents.reduce(
     (acc, a) => acc + computeActivitySrpe(a),
@@ -280,9 +282,11 @@ export function buildPlannedVsActualWeek(
           ? 0
           : round2(dActualRawKm);
 
-    const dPlannedLoad = planForD.reduce(
-      (acc, s) => acc + (s.target_duration_min ?? 0) * (s.target_rpe ?? 0),
-      0
+    const dPlannedLoad = Math.round(
+      planForD.reduce(
+        (acc, s) => acc + (s.target_duration_min ?? 0) * Number(s.target_rpe ?? 0),
+        0
+      )
     );
     const dActualLoad = actualForD.reduce(
       (acc, a) => acc + computeActivitySrpe(a),

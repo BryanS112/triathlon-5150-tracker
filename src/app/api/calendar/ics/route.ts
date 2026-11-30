@@ -87,22 +87,27 @@ function buildCalendar(sessions: PlannedSession[]): string {
   for (const s of sessions) {
     const disc = DISCIPLINE_CONFIG[s.discipline];
     const status = SESSION_STATUS_CONFIG[s.status];
+    const time = s.scheduled_time ? s.scheduled_time.slice(0, 5) : null;
+    const summaryText = time ? `${time} · ${s.title}` : `${disc.label}: ${s.title}`;
     const descParts = [
+      s.notes ? `Rutina / Prescripción:\n${s.notes}` : "",
       `Disciplina: ${disc.label}`,
+      time ? `Horario: ${time} (${TZID})` : "",
+      s.target_duration_min ? `Duración objetivo: ${s.target_duration_min} min` : "",
+      s.target_distance_km
+        ? `Distancia objetivo: ${Number(s.target_distance_km).toFixed(2)} km`
+        : "",
+      s.target_rpe ? `RPE objetivo: ${s.target_rpe}/10` : "",
       `Estado: ${status.label}`,
-      s.target_distance_km ? `Distancia objetivo: ${s.target_distance_km} km` : "",
-      s.target_rpe ? `RPE objetivo: ${s.target_rpe}` : "",
-      s.notes ?? "",
     ].filter(Boolean);
 
     lines.push("BEGIN:VEVENT");
     lines.push(`UID:${escapeText(s.id)}@5150-tracker`);
     lines.push(`DTSTAMP:${stamp}`);
-    lines.push(`SUMMARY:${escapeText(`${disc.label}: ${s.title}`)}`);
+    lines.push(`SUMMARY:${escapeText(summaryText)}`);
     lines.push(`DESCRIPTION:${escapeText(descParts.join("\n"))}`);
 
-    if (s.scheduled_time) {
-      const time = s.scheduled_time.slice(0, 5);
+    if (time) {
       const dur = s.target_duration_min && s.target_duration_min > 0 ? s.target_duration_min : 60;
       lines.push(`DTSTART;TZID=${TZID}:${localDateTime(s.scheduled_date, time)}`);
       lines.push(`DTEND;TZID=${TZID}:${localDateTime(s.scheduled_date, time, dur)}`);
@@ -159,7 +164,7 @@ export async function GET(request: Request) {
       from public.planned_sessions
       where user_id = ${conn.user_id}
         and scheduled_date >= ${from}
-      order by scheduled_date asc
+      order by scheduled_date asc, scheduled_time asc nulls last
       limit 500
     `;
 

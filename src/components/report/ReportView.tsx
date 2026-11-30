@@ -317,7 +317,8 @@ export function ReportView({
             <li className="flex justify-between gap-2">
               <span>Ciclismo Indoor (Evolution Pro):</span>
               <strong className="text-foreground">
-                {evo.sessionsCount} ses. · {evo.distanceKm} km
+                {evo.sessionsCount} ses. · {evo.distanceKm} km ·{" "}
+                {formatMinutes(evo.durationMin, evo.durationSecRemainder)}
               </strong>
             </li>
             <li className="flex justify-between gap-2">
@@ -326,6 +327,7 @@ export function ReportView({
                 {evo.avgCadenceRpm !== null ? `${evo.avgCadenceRpm} rpm` : "—"} ·{" "}
                 {evo.avgSpeedKmh !== null ? `${evo.avgSpeedKmh} km/h` : "—"} ·{" "}
                 {evo.totalCaloriesKcal > 0 ? `${evo.totalCaloriesKcal} kcal` : "—"}
+                {evo.latestResistanceLevel ? ` · ${evo.latestResistanceLevel}` : ""}
               </strong>
             </li>
             <li className="flex justify-between gap-2">

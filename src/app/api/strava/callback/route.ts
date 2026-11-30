@@ -1,15 +1,25 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { sql } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/session";
 import { getAppUrl, isStravaConfigured, STRAVA_TOKEN_URL } from "@/lib/strava";
+import { sanitizeServerError } from "@/lib/validation";
+
+function safeStateMatch(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b || a.length !== b.length || a.length > 128) return false;
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
 
 export async function GET(request: NextRequest) {
   const base = getAppUrl() || request.nextUrl.origin;
-  const done = (status: string, detail?: string | null) => {
+  const done = (status: string, safeDetail?: string | null) => {
     const url = new URL(`${base}/integrations`);
     url.searchParams.set("strava", status);
-    if (detail) {
-      url.searchParams.set("error_detail", detail);
+    if (safeDetail) {
+      url.searchParams.set("error_detail", safeDetail);
     }
     const res = NextResponse.redirect(url.toString());
     res.cookies.delete("strava_oauth_state");
@@ -23,37 +33,45 @@ export async function GET(request: NextRequest) {
   const state = params.get("state");
   const expected = request.cookies.get("strava_oauth_state")?.value;
 
-  if (params.get("error") || !code) return done("denied");
-  if (!state || !expected || state !== expected) return done("invalid_state");
+  if (params.get("error") || !code || code.length > 512) return done("denied");
+  if (!safeStateMatch(state, expected)) return done("invalid_state");
 
   const user = await getAuthenticatedUser();
   if (!user) return NextResponse.redirect(`${base}/login`);
 
-  const tokenRes = await fetch(STRAVA_TOKEN_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      client_id: process.env.STRAVA_CLIENT_ID as string,
-      client_secret: process.env.STRAVA_CLIENT_SECRET as string,
-      code,
-      grant_type: "authorization_code",
-    }),
-    cache: "no-store",
-  });
-  if (!tokenRes.ok) {
-    const errText = await tokenRes.text().catch(() => "");
-    console.error("[strava/callback] Strava token exchange failed:", tokenRes.status, errText);
-    return done("token_error", `HTTP ${tokenRes.status} ${errText}`.trim());
-  }
-
-  const tokens = (await tokenRes.json()) as {
-    access_token: string;
-    refresh_token: string;
-    expires_at: number;
-    athlete?: { id: number };
-  };
-
   try {
+    const tokenRes = await fetch(STRAVA_TOKEN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: process.env.STRAVA_CLIENT_ID as string,
+        client_secret: process.env.STRAVA_CLIENT_SECRET as string,
+        code,
+        grant_type: "authorization_code",
+      }),
+      cache: "no-store",
+    });
+
+    if (!tokenRes.ok) {
+      console.error("[strava/callback] Strava token exchange HTTP status:", tokenRes.status);
+      return done("token_error", `Código HTTP ${tokenRes.status}`);
+    }
+
+    const tokens = (await tokenRes.json()) as {
+      access_token?: string;
+      refresh_token?: string;
+      expires_at?: number;
+      athlete?: { id?: number };
+    };
+
+    if (
+      !tokens.access_token ||
+      !tokens.refresh_token ||
+      typeof tokens.expires_at !== "number"
+    ) {
+      return done("token_error", "Respuesta de Strava incompleta");
+    }
+
     const expiresAtIso = new Date(tokens.expires_at * 1000).toISOString();
     const externalAccountId = tokens.athlete?.id
       ? String(tokens.athlete.id)
@@ -94,9 +112,8 @@ export async function GET(request: NextRequest) {
 
     return done("connected");
   } catch (err) {
-    console.error("[strava/callback] integration_connections save error:", err);
-    const detail =
-      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
-    return done("save_error", detail);
+    sanitizeServerError("strava/callback", err, "Error al guardar credenciales de Strava");
+    return done("save_error");
   }
 }
+

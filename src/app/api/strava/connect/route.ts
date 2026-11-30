@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { isNextRequestHttps } from "@/lib/auth-secret";
 import { getAuthenticatedUser } from "@/lib/session";
 import { getAppUrl, isStravaConfigured } from "@/lib/strava";
 
@@ -24,10 +25,11 @@ export async function GET(request: NextRequest) {
   const response = NextResponse.redirect(authorize.toString());
   response.cookies.set("strava_oauth_state", state, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: isNextRequestHttps(request),
     sameSite: "lax",
     path: "/",
     maxAge: 600,
   });
   return response;
 }
+

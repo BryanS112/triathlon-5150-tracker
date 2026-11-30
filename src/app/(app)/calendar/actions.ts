@@ -9,6 +9,13 @@ import {
   SESSION_STATUS_LIST,
 } from "@/lib/constants";
 import { validatePlanJson, type ImportedSession } from "@/lib/plan-import";
+import {
+  isValidISODate,
+  isValidTimeHHMM,
+  isValidUuid,
+  sanitizeServerError,
+  validateOptionalNumber,
+} from "@/lib/validation";
 import type {
   Discipline,
   PlannedSession,
@@ -21,9 +28,6 @@ export type ActionResult<T = undefined> =
   | { ok: true; data: T }
   | { ok: false; error: string };
 
-const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
-const TIME_REGEX = /^\d{2}:\d{2}(:\d{2})?$/;
-
 function isValidDiscipline(value: string): value is Discipline {
   return (DISCIPLINE_LIST as string[]).includes(value);
 }
@@ -35,7 +39,7 @@ function isValidStatus(value: string): value is SessionStatus {
 function validateSessionInput(
   input: PlannedSessionInput
 ): { valid: true; normalized: PlannedSessionInput } | { valid: false; error: string } {
-  const title = input.title.trim();
+  const title = (input.title ?? "").trim();
   if (!title) {
     return { valid: false, error: "El título de la sesión es obligatorio." };
   }
@@ -46,13 +50,19 @@ function validateSessionInput(
     };
   }
 
-  if (!ISO_DATE_REGEX.test(input.scheduled_date)) {
-    return { valid: false, error: "La fecha seleccionada no es válida." };
+  if (!isValidISODate(input.scheduled_date)) {
+    return {
+      valid: false,
+      error: "La fecha seleccionada no es una fecha de calendario válida.",
+    };
   }
 
   const trimmedTime = input.scheduled_time?.trim() || null;
-  if (trimmedTime && !TIME_REGEX.test(trimmedTime)) {
-    return { valid: false, error: "El formato de hora no es válido (HH:MM)." };
+  if (trimmedTime && !isValidTimeHHMM(trimmedTime)) {
+    return {
+      valid: false,
+      error: "El formato de hora no es válido (00:00 a 23:59).",
+    };
   }
 
   if (!isValidDiscipline(input.discipline)) {
@@ -63,46 +73,33 @@ function validateSessionInput(
     return { valid: false, error: "El estado seleccionado no es válido." };
   }
 
-  let targetDuration: number | null = null;
-  if (
-    input.target_duration_min !== null &&
-    input.target_duration_min !== undefined
-  ) {
-    const num = Number(input.target_duration_min);
-    if (!Number.isInteger(num) || num < 0) {
-      return {
-        valid: false,
-        error: "La duración objetivo debe ser un número entero mayor o igual a 0.",
-      };
-    }
-    targetDuration = num;
-  }
+  const durCheck = validateOptionalNumber(
+    input.target_duration_min,
+    "La duración objetivo (min)",
+    { min: 0, max: 1440, integer: true }
+  );
+  if (!durCheck.ok) return { valid: false, error: durCheck.error };
 
-  let targetDistance: number | null = null;
-  if (
-    input.target_distance_km !== null &&
-    input.target_distance_km !== undefined
-  ) {
-    const num = Number(input.target_distance_km);
-    if (Number.isNaN(num) || num < 0 || num > 9999.99) {
-      return {
-        valid: false,
-        error: "La distancia objetivo debe ser un número válido mayor o igual a 0.",
-      };
-    }
-    targetDistance = Math.round(num * 100) / 100;
-  }
+  const distCheck = validateOptionalNumber(
+    input.target_distance_km,
+    "La distancia objetivo (km)",
+    { min: 0, max: 1000, decimals: 2 }
+  );
+  if (!distCheck.ok) return { valid: false, error: distCheck.error };
 
-  let targetRpe: number | null = null;
-  if (input.target_rpe !== null && input.target_rpe !== undefined) {
-    const num = Number(input.target_rpe);
-    if (!Number.isInteger(num) || num < 1 || num > 10) {
-      return {
-        valid: false,
-        error: "El RPE objetivo debe estar entre 1 y 10.",
-      };
-    }
-    targetRpe = num;
+  const rpeCheck = validateOptionalNumber(
+    input.target_rpe,
+    "El RPE objetivo",
+    { min: 1, max: 10, integer: true }
+  );
+  if (!rpeCheck.ok) return { valid: false, error: rpeCheck.error };
+
+  const notes = input.notes?.trim() || null;
+  if (notes && notes.length > 2000) {
+    return {
+      valid: false,
+      error: "Las notas no pueden superar los 2000 caracteres.",
+    };
   }
 
   return {
@@ -112,11 +109,11 @@ function validateSessionInput(
       scheduled_time: trimmedTime,
       discipline: input.discipline,
       title,
-      target_duration_min: targetDuration,
-      target_distance_km: targetDistance,
-      target_rpe: targetRpe,
+      target_duration_min: durCheck.value,
+      target_distance_km: distCheck.value,
+      target_rpe: rpeCheck.value,
       status: input.status,
-      notes: input.notes?.trim() || null,
+      notes,
     },
   };
 }
@@ -192,15 +189,18 @@ export async function seedDefaultPhases(): Promise<
     }
 
     revalidatePath("/calendar");
+    revalidatePath("/report");
     revalidatePath("/");
 
     return { ok: true, data: insertedPhases };
   } catch (err) {
-    const msg =
-      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No fue posible cargar las etapas del 5150: ${msg}`,
+      error: sanitizeServerError(
+        "calendar/seedPhases",
+        err,
+        "No fue posible cargar las etapas del 5150 en PostgreSQL local."
+      ),
     };
   }
 }
@@ -271,15 +271,18 @@ export async function createPlannedSession(
     }
 
     revalidatePath("/calendar");
+    revalidatePath("/report");
     revalidatePath("/");
 
     return { ok: true, data: created };
   } catch (err) {
-    const msg =
-      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No fue posible guardar la sesión planificada: ${msg}`,
+      error: sanitizeServerError(
+        "calendar/createSession",
+        err,
+        "No fue posible guardar la sesión planificada en PostgreSQL local."
+      ),
     };
   }
 }
@@ -293,7 +296,7 @@ export async function updatePlannedSession(
     return { ok: false, error: "Debes iniciar sesión para editar esta sesión." };
   }
 
-  if (!id) {
+  if (!isValidUuid(id)) {
     return { ok: false, error: "Identificador de sesión inválido." };
   }
 
@@ -337,15 +340,18 @@ export async function updatePlannedSession(
     }
 
     revalidatePath("/calendar");
+    revalidatePath("/report");
     revalidatePath("/");
 
     return { ok: true, data: updated };
   } catch (err) {
-    const msg =
-      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No fue posible actualizar la sesión planificada: ${msg}`,
+      error: sanitizeServerError(
+        "calendar/updateSession",
+        err,
+        "No fue posible actualizar la sesión planificada."
+      ),
     };
   }
 }
@@ -362,7 +368,7 @@ export async function updateSessionStatus(
     };
   }
 
-  if (!id || !isValidStatus(status)) {
+  if (!isValidUuid(id) || !isValidStatus(status)) {
     return { ok: false, error: "Datos de estado inválidos." };
   }
 
@@ -385,15 +391,18 @@ export async function updateSessionStatus(
     }
 
     revalidatePath("/calendar");
+    revalidatePath("/report");
     revalidatePath("/");
 
     return { ok: true, data: updated };
   } catch (err) {
-    const msg =
-      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No fue posible actualizar el estado de la sesión: ${msg}`,
+      error: sanitizeServerError(
+        "calendar/updateStatus",
+        err,
+        "No fue posible actualizar el estado de la sesión."
+      ),
     };
   }
 }
@@ -409,26 +418,37 @@ export async function deletePlannedSession(
     };
   }
 
-  if (!id) {
+  if (!isValidUuid(id)) {
     return { ok: false, error: "Identificador de sesión inválido." };
   }
 
   try {
-    await sql`
+    const rows = await sql<{ id: string }[]>`
       delete from public.planned_sessions
       where id = ${id} and user_id = ${user.id}
+      returning id
     `;
 
+    if (rows.length === 0) {
+      return {
+        ok: false,
+        error: "No se encontró la sesión planificada o no pertenece a tu cuenta.",
+      };
+    }
+
     revalidatePath("/calendar");
+    revalidatePath("/report");
     revalidatePath("/");
 
     return { ok: true, data: { id } };
   } catch (err) {
-    const msg =
-      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No fue posible eliminar la sesión planificada: ${msg}`,
+      error: sanitizeServerError(
+        "calendar/deleteSession",
+        err,
+        "No fue posible eliminar la sesión planificada."
+      ),
     };
   }
 }
@@ -501,14 +521,18 @@ export async function importPlannedSessionsBatch(
     }
 
     revalidatePath("/calendar");
+    revalidatePath("/report");
     revalidatePath("/");
     return { ok: true, data: inserted };
   } catch (err) {
-    const msg =
-      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No fue posible importar las sesiones: ${msg}`,
+      error: sanitizeServerError(
+        "calendar/importBatch",
+        err,
+        "No fue posible importar las sesiones en PostgreSQL local."
+      ),
     };
   }
 }
+

@@ -275,9 +275,36 @@ export function EnduranceView({
 
     const finalTitle = title.trim() || defaultTitle;
 
-    if (effectiveDurationMin <= 0) {
-      setErrorMessage("La duración total debe ser mayor a 0 minutos.");
+    if (effectiveDurationMin <= 0 || effectiveDurationMin > 1440) {
+      setErrorMessage("La duración total debe estar entre 1 y 1440 minutos.");
       return;
+    }
+
+    if (discipline === "bike" && durationSec.trim() !== "") {
+      const secVal = Number.parseInt(durationSec.trim(), 10);
+      if (Number.isNaN(secVal) || secVal < 0 || secVal > 59) {
+        setErrorMessage("Los segundos adicionales deben estar entre 0 y 59.");
+        return;
+      }
+    }
+
+    if (
+      (discipline === "run" || discipline === "bike") &&
+      distanceKm.trim() !== ""
+    ) {
+      const d = Number.parseFloat(distanceKm);
+      if (Number.isNaN(d) || d < 0 || d > 1000) {
+        setErrorMessage("La distancia debe estar entre 0 y 1000 km.");
+        return;
+      }
+    }
+
+    if (discipline === "swim" && swimMeters.trim() !== "") {
+      const m = Number.parseFloat(swimMeters);
+      if (Number.isNaN(m) || m < 0 || m > 50000) {
+        setErrorMessage("La distancia de natación debe estar entre 0 y 50,000 metros.");
+        return;
+      }
     }
 
     const rpeVal =
@@ -288,6 +315,15 @@ export function EnduranceView({
     ) {
       setErrorMessage("El RPE debe estar entre 1 y 10.");
       return;
+    }
+
+    if (avgHr.trim() !== "" && maxHr.trim() !== "") {
+      const aHr = Number.parseInt(avgHr, 10);
+      const mHr = Number.parseInt(maxHr, 10);
+      if (!Number.isNaN(aHr) && !Number.isNaN(mHr) && aHr > mHr) {
+        setErrorMessage("La FC promedio no puede superar la FC máxima.");
+        return;
+      }
     }
 
     let brickSegments: BrickSegmentInput[] | undefined;

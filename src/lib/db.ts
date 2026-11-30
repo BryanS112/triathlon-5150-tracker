@@ -1,7 +1,7 @@
 import postgres from "postgres";
 
 const DEFAULT_DATABASE_URL =
-  "postgresql://postgres:brayan123.@localhost:5432/triathlon_5150";
+  "postgresql://postgres@localhost:5432/triathlon_5150";
 
 export function getDatabaseUrl(): string {
   return process.env.DATABASE_URL || DEFAULT_DATABASE_URL;

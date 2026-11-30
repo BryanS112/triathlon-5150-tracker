@@ -3,6 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/session";
+import {
+  isValidISODate,
+  isValidUuid,
+  sanitizeServerError,
+  validateOptionalNumber,
+} from "@/lib/validation";
 import type { AnkleStatus, DailyWellness } from "@/types/database";
 
 export type ActionResult<T = undefined> =
@@ -21,22 +27,7 @@ export interface WellnessInput {
   notes: string | null;
 }
 
-const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const ANKLE_VALUES: AnkleStatus[] = ["green", "yellow", "red"];
-
-function intInRange(
-  value: number | null,
-  min: number,
-  max: number,
-  label: string
-): { ok: true; value: number | null } | { ok: false; error: string } {
-  if (value === null || value === undefined) return { ok: true, value: null };
-  const n = Math.round(Number(value));
-  if (Number.isNaN(n) || n < min || n > max) {
-    return { ok: false, error: `${label} debe estar entre ${min} y ${max}.` };
-  }
-  return { ok: true, value: n };
-}
 
 export async function upsertDailyWellness(
   data: WellnessInput
@@ -46,38 +37,61 @@ export async function upsertDailyWellness(
     return { ok: false, error: "Debes iniciar sesión para guardar tu check-in." };
   }
 
-  if (!ISO_DATE_REGEX.test(data.log_date)) {
-    return { ok: false, error: "La fecha seleccionada no es válida." };
+  if (!isValidISODate(data.log_date)) {
+    return { ok: false, error: "La fecha seleccionada no es una fecha válida." };
   }
   if (!ANKLE_VALUES.includes(data.ankle_status)) {
     return { ok: false, error: "El estado del semáforo de tobillos no es válido." };
   }
 
-  let sleepHours: number | null = null;
-  if (data.sleep_hours !== null && data.sleep_hours !== undefined) {
-    const n = Number(data.sleep_hours);
-    if (Number.isNaN(n) || n < 0 || n > 24) {
-      return { ok: false, error: "Las horas de sueño deben estar entre 0 y 24." };
-    }
-    sleepHours = Math.round(n * 100) / 100;
-  }
+  const sleepHours = validateOptionalNumber(
+    data.sleep_hours,
+    "Las horas de sueño",
+    { min: 0, max: 24, decimals: 2 }
+  );
+  if (!sleepHours.ok) return sleepHours;
 
-  const quality = intInRange(data.sleep_quality, 1, 5, "La calidad de sueño");
+  const quality = validateOptionalNumber(
+    data.sleep_quality,
+    "La calidad de sueño",
+    { min: 1, max: 5, integer: true }
+  );
   if (!quality.ok) return quality;
-  const fatigue = intInRange(data.fatigue, 1, 10, "La fatiga");
+
+  const fatigue = validateOptionalNumber(data.fatigue, "La fatiga", {
+    min: 1,
+    max: 10,
+    integer: true,
+  });
   if (!fatigue.ok) return fatigue;
-  const soreness = intInRange(data.soreness, 1, 10, "El dolor muscular");
+
+  const soreness = validateOptionalNumber(
+    data.soreness,
+    "El dolor muscular",
+    { min: 1, max: 10, integer: true }
+  );
   if (!soreness.ok) return soreness;
-  const restingHr = intInRange(data.resting_hr, 20, 250, "La FC en reposo");
+
+  const restingHr = validateOptionalNumber(
+    data.resting_hr,
+    "La FC en reposo",
+    { min: 25, max: 220, integer: true }
+  );
   if (!restingHr.ok) return restingHr;
 
-  let weight: number | null = null;
-  if (data.weight_kg !== null && data.weight_kg !== undefined) {
-    const n = Number(data.weight_kg);
-    if (Number.isNaN(n) || n <= 0 || n > 400) {
-      return { ok: false, error: "El peso corporal no es válido." };
-    }
-    weight = Math.round(n * 100) / 100;
+  const weight = validateOptionalNumber(
+    data.weight_kg,
+    "El peso corporal (kg)",
+    { min: 25, max: 300, decimals: 2 }
+  );
+  if (!weight.ok) return weight;
+
+  const notes = data.notes?.trim() || null;
+  if (notes && notes.length > 2000) {
+    return {
+      ok: false,
+      error: "Las notas no pueden superar los 2000 caracteres.",
+    };
   }
 
   try {
@@ -97,14 +111,14 @@ export async function upsertDailyWellness(
       values (
         ${user.id},
         ${data.log_date},
-        ${sleepHours},
+        ${sleepHours.value},
         ${quality.value},
         ${fatigue.value},
         ${soreness.value},
         ${data.ankle_status},
         ${restingHr.value},
-        ${weight},
-        ${data.notes?.trim() || null}
+        ${weight.value},
+        ${notes}
       )
       on conflict (user_id, log_date) do update set
         sleep_hours = excluded.sleep_hours,
@@ -127,15 +141,18 @@ export async function upsertDailyWellness(
     }
 
     revalidatePath("/wellness");
+    revalidatePath("/report");
     revalidatePath("/");
 
     return { ok: true, data: saved };
   } catch (err) {
-    const msg =
-      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No fue posible guardar el check-in de bienestar: ${msg}`,
+      error: sanitizeServerError(
+        "wellness/upsert",
+        err,
+        "No fue posible guardar el check-in de bienestar en PostgreSQL local."
+      ),
     };
   }
 }
@@ -147,26 +164,38 @@ export async function deleteWellnessLog(
   if (!user) {
     return { ok: false, error: "Debes iniciar sesión para eliminar registros." };
   }
-  if (!id) {
+  if (!isValidUuid(id)) {
     return { ok: false, error: "Identificador de registro inválido." };
   }
 
   try {
-    await sql`
+    const rows = await sql<{ id: string }[]>`
       delete from public.daily_wellness
       where id = ${id} and user_id = ${user.id}
+      returning id
     `;
 
+    if (rows.length === 0) {
+      return {
+        ok: false,
+        error: "No se encontró el registro o no tienes permisos para eliminarlo.",
+      };
+    }
+
     revalidatePath("/wellness");
+    revalidatePath("/report");
     revalidatePath("/");
 
     return { ok: true, data: { id } };
   } catch (err) {
-    const msg =
-      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No fue posible eliminar el registro: ${msg}`,
+      error: sanitizeServerError(
+        "wellness/delete",
+        err,
+        "No fue posible eliminar el registro de bienestar."
+      ),
     };
   }
 }
+

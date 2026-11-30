@@ -1,20 +1,17 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies, headers } from "next/headers";
+import {
+  getAuthSecretKey,
+  SESSION_COOKIE_NAME,
+} from "@/lib/auth-secret";
 import { sql } from "@/lib/db";
 
-export const SESSION_COOKIE_NAME = "triathlon_5150_session";
+export { SESSION_COOKIE_NAME };
 const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 30; // 30 días
 
 export interface SessionUser {
   id: string;
   email: string;
-}
-
-function getSecretKey(): Uint8Array {
-  const secret =
-    process.env.AUTH_SECRET ||
-    "triathlon-5150-local-dev-secret-key-min-32-bytes";
-  return new TextEncoder().encode(secret);
 }
 
 export async function signSessionToken(user: SessionUser): Promise<string> {
@@ -23,14 +20,14 @@ export async function signSessionToken(user: SessionUser): Promise<string> {
     .setSubject(user.id)
     .setIssuedAt()
     .setExpirationTime(`${SESSION_MAX_AGE_SEC}s`)
-    .sign(getSecretKey());
+    .sign(getAuthSecretKey());
 }
 
 export async function verifySessionToken(
   token: string
 ): Promise<SessionUser | null> {
   try {
-    const { payload } = await jwtVerify(token, getSecretKey());
+    const { payload } = await jwtVerify(token, getAuthSecretKey());
     if (typeof payload.sub !== "string" || typeof payload.email !== "string") {
       return null;
     }
@@ -43,17 +40,16 @@ export async function verifySessionToken(
   }
 }
 
-async function isHttpsRequest(): Promise<boolean> {
+export async function isHttpsRequest(): Promise<boolean> {
   try {
     const reqHeaders = await headers();
-    const forwardedProto = reqHeaders.get("x-forwarded-proto") ?? "";
+    const forwardedProto =
+      reqHeaders.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase() ?? "";
+    if (forwardedProto === "https") return true;
+    if (forwardedProto === "http") return false;
     const origin = reqHeaders.get("origin") ?? "";
     const referer = reqHeaders.get("referer") ?? "";
-    return (
-      forwardedProto.toLowerCase() === "https" ||
-      origin.startsWith("https://") ||
-      referer.startsWith("https://")
-    );
+    return origin.startsWith("https://") || referer.startsWith("https://");
   } catch {
     return false;
   }

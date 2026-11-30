@@ -407,6 +407,9 @@ export function WeekKpis({ kpis }: { kpis: WeekKpisData }) {
                   {evo.totalCaloriesKcal > 0
                     ? ` · ${evo.totalCaloriesKcal} kcal`
                     : ""}
+                  {evo.latestResistanceLevel
+                    ? ` · ${evo.latestResistanceLevel}`
+                    : ""}
                 </span>
               ) : (
                 <span className="text-[#8f96a3]">0 sesiones indoor</span>

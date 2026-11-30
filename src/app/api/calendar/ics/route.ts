@@ -1,18 +1,29 @@
+import { timingSafeEqual } from "node:crypto";
 import { connection } from "next/server";
 import { sql } from "@/lib/db";
 import { getTodayISO } from "@/lib/today";
 import { addDays, parseISODate, toISODate } from "@/lib/date-utils";
 import { DISCIPLINE_CONFIG, SESSION_STATUS_CONFIG } from "@/lib/constants";
+import { sanitizeServerError } from "@/lib/validation";
 import type { PlannedSession } from "@/types/database";
 
 const TZID = "America/Bogota";
+const ICS_TOKEN_REGEX = /^[a-f0-9]{48,128}$/i;
 
 function escapeText(v: string): string {
   return v
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "")
     .replace(/\\/g, "\\\\")
     .replace(/\r?\n/g, "\\n")
     .replace(/;/g, "\\;")
     .replace(/,/g, "\\,");
+}
+
+function safeTokenEquals(a: string, b: string): boolean {
+  const bufA = Buffer.from(a.toLowerCase(), "utf8");
+  const bufB = Buffer.from(b.toLowerCase(), "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
 }
 
 /** Plegado de líneas RFC 5545 a 75 octetos (aprox. por caracteres). */
@@ -85,7 +96,7 @@ function buildCalendar(sessions: PlannedSession[]): string {
     ].filter(Boolean);
 
     lines.push("BEGIN:VEVENT");
-    lines.push(`UID:${s.id}@5150-tracker`);
+    lines.push(`UID:${escapeText(s.id)}@5150-tracker`);
     lines.push(`DTSTAMP:${stamp}`);
     lines.push(`SUMMARY:${escapeText(`${disc.label}: ${s.title}`)}`);
     lines.push(`DESCRIPTION:${escapeText(descParts.join("\n"))}`);
@@ -108,24 +119,39 @@ function buildCalendar(sessions: PlannedSession[]): string {
   return lines.map(fold).join("\r\n") + "\r\n";
 }
 
+const SECURITY_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "Cache-Control": "no-store, no-cache, must-revalidate, private",
+  "Referrer-Policy": "no-referrer",
+  "X-Frame-Options": "DENY",
+};
+
 export async function GET(request: Request) {
   await connection();
 
-  const token = new URL(request.url).searchParams.get("token");
-  if (!token || !/^[a-f0-9]{32,128}$/i.test(token)) {
-    return new Response("Token inválido", { status: 401 });
+  const token = new URL(request.url).searchParams.get("token")?.trim() ?? "";
+  if (!ICS_TOKEN_REGEX.test(token)) {
+    return new Response("No autorizado", {
+      status: 401,
+      headers: SECURITY_HEADERS,
+    });
   }
 
   try {
-    const connRows = await sql<{ user_id: string }[]>`
-      select user_id
+    const connRows = await sql<{ user_id: string; ics_token: string | null }[]>`
+      select user_id, config->>'ics_token' as ics_token
       from public.integration_connections
       where provider = 'calendar_ics'
         and config->>'ics_token' = ${token}
       limit 1
     `;
     const conn = connRows[0];
-    if (!conn) return new Response("Token inválido", { status: 401 });
+    if (!conn?.ics_token || !safeTokenEquals(conn.ics_token, token)) {
+      return new Response("No autorizado", {
+        status: 401,
+        headers: SECURITY_HEADERS,
+      });
+    }
 
     const from = toISODate(addDays(parseISODate(getTodayISO()), -30));
     const sessions = await sql<PlannedSession[]>`
@@ -134,16 +160,22 @@ export async function GET(request: Request) {
       where user_id = ${conn.user_id}
         and scheduled_date >= ${from}
       order by scheduled_date asc
+      limit 500
     `;
 
     return new Response(buildCalendar(sessions), {
       headers: {
+        ...SECURITY_HEADERS,
         "Content-Type": "text/calendar; charset=utf-8",
         "Content-Disposition": 'inline; filename="5150-tracker.ics"',
-        "Cache-Control": "no-store",
       },
     });
-  } catch {
-    return new Response("Error al leer el calendario", { status: 500 });
+  } catch (err) {
+    sanitizeServerError("api/calendar/ics", err, "Error al leer el calendario");
+    return new Response("Error al leer el calendario", {
+      status: 500,
+      headers: SECURITY_HEADERS,
+    });
   }
 }
+

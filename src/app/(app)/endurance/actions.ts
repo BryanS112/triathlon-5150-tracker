@@ -3,6 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/session";
+import {
+  isValidISODate,
+  isValidUuid,
+  sanitizeServerError,
+  validateOptionalNumber,
+} from "@/lib/validation";
 import type {
   BikeType,
   CompletedActivity,
@@ -50,7 +56,6 @@ export interface EnduranceActivityWithSegments extends CompletedActivity {
   segments: CompletedActivity[];
 }
 
-const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const VALID_DISCIPLINES: EnduranceDiscipline[] = [
   "run",
   "bike",
@@ -91,20 +96,6 @@ function computeSpeedKmh(
   return Math.round((distanceKm / (durationMin / 60)) * 100) / 100;
 }
 
-function toOptionalPositiveInt(val: number | null | undefined): number | null {
-  if (val === null || val === undefined) return null;
-  const n = Math.round(Number(val));
-  if (Number.isNaN(n) || n < 0) return null;
-  return n;
-}
-
-function toOptionalDistanceKm(val: number | null | undefined): number | null {
-  if (val === null || val === undefined) return null;
-  const n = Number(val);
-  if (Number.isNaN(n) || n < 0) return null;
-  return Math.round(n * 100) / 100;
-}
-
 export async function logEnduranceActivity(
   payload: LogEndurancePayload
 ): Promise<ActionResult<EnduranceActivityWithSegments>> {
@@ -117,53 +108,137 @@ export async function logEnduranceActivity(
     return { ok: false, error: "La disciplina seleccionada no es válida." };
   }
 
-  if (!ISO_DATE_REGEX.test(payload.activity_date)) {
-    return { ok: false, error: "La fecha seleccionada no es válida." };
-  }
-
-  const title = payload.title.trim();
-  if (!title) {
-    return { ok: false, error: "El título de la actividad es obligatorio." };
-  }
-
-  const durationMin = Math.round(Number(payload.duration_min));
-  if (!Number.isInteger(durationMin) || durationMin <= 0) {
+  if (!isValidISODate(payload.activity_date)) {
     return {
       ok: false,
-      error: "La duración debe ser mayor a 0 minutos.",
+      error: "La fecha seleccionada no es válida (formato YYYY-MM-DD real).",
     };
   }
 
-  let durationSec: number | null = null;
-  if (payload.duration_sec !== null && payload.duration_sec !== undefined) {
-    const parsedSec = Math.round(Number(payload.duration_sec));
-    if (Number.isNaN(parsedSec) || parsedSec < 0 || parsedSec > 59) {
-      return {
-        ok: false,
-        error: "Los segundos adicionales deben estar entre 0 y 59.",
-      };
-    }
-    durationSec = parsedSec;
+  const title = (payload.title ?? "").trim();
+  if (!title) {
+    return { ok: false, error: "El título de la actividad es obligatorio." };
+  }
+  if (title.length > 140) {
+    return {
+      ok: false,
+      error: "El título no puede superar los 140 caracteres.",
+    };
   }
 
-  let rpe: number | null = null;
-  if (payload.rpe !== null && payload.rpe !== undefined) {
-    const parsed = Math.round(Number(payload.rpe));
-    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 10) {
-      return { ok: false, error: "El RPE debe estar entre 1 y 10." };
-    }
-    rpe = parsed;
+  const durCheck = validateOptionalNumber(
+    payload.duration_min,
+    "La duración (min)",
+    { min: 1, max: 1440, integer: true }
+  );
+  if (!durCheck.ok) return durCheck;
+  if (durCheck.value === null) {
+    return { ok: false, error: "La duración en minutos es obligatoria." };
+  }
+  const durationMin = durCheck.value;
+
+  const secCheck = validateOptionalNumber(
+    payload.duration_sec,
+    "Los segundos adicionales",
+    { min: 0, max: 59, integer: true }
+  );
+  if (!secCheck.ok) return secCheck;
+  const durationSec = secCheck.value;
+
+  const rpeCheck = validateOptionalNumber(payload.rpe, "El RPE", {
+    min: 1,
+    max: 10,
+    integer: true,
+  });
+  if (!rpeCheck.ok) return rpeCheck;
+  const rpe = rpeCheck.value;
+
+  const distCheck = validateOptionalNumber(
+    payload.distance_km,
+    "La distancia (km)",
+    { min: 0, max: 1000, decimals: 2 }
+  );
+  if (!distCheck.ok) return distCheck;
+  const distanceKm = distCheck.value;
+
+  const elevCheck = validateOptionalNumber(
+    payload.elevation_gain_m,
+    "El desnivel positivo (m)",
+    { min: 0, max: 15000, integer: true }
+  );
+  if (!elevCheck.ok) return elevCheck;
+  const elevationGainM = elevCheck.value;
+
+  const cadCheck = validateOptionalNumber(
+    payload.avg_cadence,
+    "La cadencia media",
+    { min: 1, max: 300, integer: true }
+  );
+  if (!cadCheck.ok) return cadCheck;
+  const avgCadence = cadCheck.value;
+
+  const avgHrCheck = validateOptionalNumber(
+    payload.avg_hr,
+    "La frecuencia cardíaca promedio",
+    { min: 30, max: 250, integer: true }
+  );
+  if (!avgHrCheck.ok) return avgHrCheck;
+  const avgHr = avgHrCheck.value;
+
+  const maxHrCheck = validateOptionalNumber(
+    payload.max_hr,
+    "La frecuencia cardíaca máxima",
+    { min: 30, max: 250, integer: true }
+  );
+  if (!maxHrCheck.ok) return maxHrCheck;
+  const maxHr = maxHrCheck.value;
+
+  if (avgHr !== null && maxHr !== null && avgHr > maxHr) {
+    return {
+      ok: false,
+      error: "La FC promedio no puede ser mayor que la FC máxima.",
+    };
   }
 
-  const distanceKm = toOptionalDistanceKm(payload.distance_km);
-  const elevationGainM = toOptionalPositiveInt(payload.elevation_gain_m);
-  const avgCadence = toOptionalPositiveInt(payload.avg_cadence);
-  const avgHr = toOptionalPositiveInt(payload.avg_hr);
-  const maxHr = toOptionalPositiveInt(payload.max_hr);
-  const caloriesKcal = toOptionalPositiveInt(payload.calories_kcal);
+  const calCheck = validateOptionalNumber(
+    payload.calories_kcal,
+    "Las calorías (kcal)",
+    { min: 0, max: 15000, integer: true }
+  );
+  if (!calCheck.ok) return calCheck;
+  const caloriesKcal = calCheck.value;
+
+  const speedCheck = validateOptionalNumber(
+    payload.avg_speed_kmh,
+    "La velocidad media (km/h)",
+    { min: 0.1, max: 120, decimals: 2 }
+  );
+  if (!speedCheck.ok) return speedCheck;
+  const manualSpeedKmh = speedCheck.value;
+
   const resistanceLevel = payload.resistance_level?.trim()
     ? payload.resistance_level.trim().slice(0, 120)
     : null;
+
+  const notes = payload.notes?.trim() ? payload.notes.trim() : null;
+  if (notes && notes.length > 2000) {
+    return {
+      ok: false,
+      error: "Las notas no pueden superar los 2000 caracteres.",
+    };
+  }
+
+  let plannedSessionId: string | null = null;
+  if (payload.planned_session_id && payload.planned_session_id.trim() !== "") {
+    const candidateId = payload.planned_session_id.trim();
+    if (!isValidUuid(candidateId)) {
+      return {
+        ok: false,
+        error: "El identificador de la sesión planificada no es válido.",
+      };
+    }
+    plannedSessionId = candidateId;
+  }
 
   const bikeType =
     payload.discipline === "bike" &&
@@ -187,14 +262,6 @@ export async function logEnduranceActivity(
       ? computePaceSecPerKm(effectiveMinutesForRate, distanceKm)
       : null;
 
-  const manualSpeedKmh =
-    payload.avg_speed_kmh !== null &&
-    payload.avg_speed_kmh !== undefined &&
-    !Number.isNaN(Number(payload.avg_speed_kmh)) &&
-    Number(payload.avg_speed_kmh) > 0
-      ? Math.round(Number(payload.avg_speed_kmh) * 100) / 100
-      : null;
-
   const avgSpeedKmh =
     payload.discipline === "bike"
       ? manualSpeedKmh ?? computeSpeedKmh(effectiveMinutesForRate, distanceKm)
@@ -202,6 +269,21 @@ export async function logEnduranceActivity(
 
   try {
     await ensureEvolutionProColumns();
+
+    if (plannedSessionId) {
+      const ownedPlan = await sql<{ id: string }[]>`
+        select id
+        from public.planned_sessions
+        where id = ${plannedSessionId} and user_id = ${user.id}
+        limit 1
+      `;
+      if (ownedPlan.length === 0) {
+        return {
+          ok: false,
+          error: "La sesión planificada seleccionada no existe o no pertenece a tu cuenta.",
+        };
+      }
+    }
 
     const parentRows = await sql<CompletedActivity[]>`
       insert into public.completed_activities (
@@ -229,7 +311,7 @@ export async function logEnduranceActivity(
       )
       values (
         ${user.id},
-        ${payload.planned_session_id || null},
+        ${plannedSessionId},
         ${payload.activity_date},
         ${payload.discipline},
         'manual',
@@ -248,7 +330,7 @@ export async function logEnduranceActivity(
         ${bikeType},
         ${swimEnvironment},
         ${rpe},
-        ${payload.notes?.trim() || null}
+        ${notes}
       )
       returning *
     `;
@@ -272,13 +354,19 @@ export async function logEnduranceActivity(
           (seg.discipline === "run" ||
             seg.discipline === "bike" ||
             seg.discipline === "swim") &&
-          Math.round(Number(seg.duration_min)) > 0
+          Math.round(Number(seg.duration_min)) > 0 &&
+          Math.round(Number(seg.duration_min)) <= 1440
       );
 
       for (let idx = 0; idx < validSegments.length; idx++) {
         const seg = validSegments[idx];
         const segDur = Math.round(Number(seg.duration_min));
-        const segDist = toOptionalDistanceKm(seg.distance_km);
+        const segDistCheck = validateOptionalNumber(
+          seg.distance_km,
+          "La distancia del bloque Brick",
+          { min: 0, max: 1000, decimals: 2 }
+        );
+        const segDist = segDistCheck.ok ? segDistCheck.value : null;
         const segPace =
           seg.discipline === "run" || seg.discipline === "swim"
             ? computePaceSecPerKm(segDur, segDist)
@@ -320,7 +408,7 @@ export async function logEnduranceActivity(
             ${payload.activity_date},
             ${seg.discipline},
             'manual',
-            ${seg.title.trim() || `Bloque ${idx + 1}`},
+            ${(seg.title ?? "").trim().slice(0, 140) || `Bloque ${idx + 1}`},
             ${segDur},
             ${segDist},
             ${segPace},
@@ -335,16 +423,17 @@ export async function logEnduranceActivity(
       }
     }
 
-    if (payload.planned_session_id) {
+    if (plannedSessionId) {
       await sql`
         update public.planned_sessions
         set status = 'completed', updated_at = now()
-        where id = ${payload.planned_session_id} and user_id = ${user.id}
+        where id = ${plannedSessionId} and user_id = ${user.id}
       `;
     }
 
     revalidatePath("/endurance");
     revalidatePath("/calendar");
+    revalidatePath("/report");
     revalidatePath("/");
 
     return {
@@ -355,11 +444,13 @@ export async function logEnduranceActivity(
       },
     };
   } catch (err) {
-    const msg =
-      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No fue posible guardar la actividad de resistencia: ${msg}`,
+      error: sanitizeServerError(
+        "endurance/log",
+        err,
+        "No fue posible guardar la actividad de resistencia en PostgreSQL local."
+      ),
     };
   }
 }
@@ -372,7 +463,7 @@ export async function deleteEnduranceActivity(
     return { ok: false, error: "Debes iniciar sesión para eliminar actividades." };
   }
 
-  if (!id) {
+  if (!isValidUuid(id)) {
     return { ok: false, error: "Identificador de actividad inválido." };
   }
 
@@ -382,22 +473,33 @@ export async function deleteEnduranceActivity(
       where parent_brick_id = ${id} and user_id = ${user.id}
     `;
 
-    await sql`
+    const deletedRows = await sql<{ id: string }[]>`
       delete from public.completed_activities
       where id = ${id} and user_id = ${user.id}
+      returning id
     `;
+
+    if (deletedRows.length === 0) {
+      return {
+        ok: false,
+        error: "No se encontró la actividad o no tienes permisos para eliminarla.",
+      };
+    }
 
     revalidatePath("/endurance");
     revalidatePath("/calendar");
+    revalidatePath("/report");
     revalidatePath("/");
 
     return { ok: true, data: { id } };
   } catch (err) {
-    const msg =
-      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No fue posible eliminar la actividad de resistencia: ${msg}`,
+      error: sanitizeServerError(
+        "endurance/delete",
+        err,
+        "No fue posible eliminar la actividad de resistencia."
+      ),
     };
   }
 }
@@ -430,32 +532,96 @@ export async function saveImportedActivity(
   if (payload.source !== "gpx" && payload.source !== "fit") {
     return { ok: false, error: "El formato de archivo no es válido." };
   }
-  if (!payload.external_id?.trim()) {
+  const externalId = payload.external_id?.trim() ?? "";
+  if (!externalId || externalId.length > 200) {
     return { ok: false, error: "No se pudo identificar la actividad importada." };
   }
   if (!["run", "bike", "swim"].includes(payload.discipline)) {
     return { ok: false, error: "La disciplina seleccionada no es válida." };
   }
-  if (!ISO_DATE_REGEX.test(payload.activity_date)) {
+  if (!isValidISODate(payload.activity_date)) {
     return { ok: false, error: "La fecha seleccionada no es válida." };
   }
-  const title = payload.title.trim();
+  const title = (payload.title ?? "").trim();
   if (!title) return { ok: false, error: "El título es obligatorio." };
+  if (title.length > 140) {
+    return { ok: false, error: "El título no puede superar los 140 caracteres." };
+  }
 
-  const durationMin = Math.round(Number(payload.duration_min));
-  if (!Number.isInteger(durationMin) || durationMin <= 0) {
+  const durCheck = validateOptionalNumber(
+    payload.duration_min,
+    "La duración (min)",
+    { min: 1, max: 1440, integer: true }
+  );
+  if (!durCheck.ok) return durCheck;
+  if (durCheck.value === null) {
     return { ok: false, error: "La duración debe ser mayor a 0 minutos." };
   }
+  const durationMin = durCheck.value;
 
-  let rpe: number | null = null;
-  if (payload.rpe !== null && payload.rpe !== undefined) {
-    rpe = Math.round(Number(payload.rpe));
-    if (Number.isNaN(rpe) || rpe < 1 || rpe > 10) {
-      return { ok: false, error: "El RPE debe estar entre 1 y 10." };
-    }
+  const rpeCheck = validateOptionalNumber(payload.rpe, "El RPE", {
+    min: 1,
+    max: 10,
+    integer: true,
+  });
+  if (!rpeCheck.ok) return rpeCheck;
+  const rpe = rpeCheck.value;
+
+  const distCheck = validateOptionalNumber(
+    payload.distance_km,
+    "La distancia (km)",
+    { min: 0, max: 1000, decimals: 2 }
+  );
+  if (!distCheck.ok) return distCheck;
+  const distanceKm = distCheck.value;
+
+  const elevCheck = validateOptionalNumber(
+    payload.elevation_gain_m,
+    "El desnivel positivo (m)",
+    { min: 0, max: 15000, integer: true }
+  );
+  if (!elevCheck.ok) return elevCheck;
+
+  const cadCheck = validateOptionalNumber(
+    payload.avg_cadence,
+    "La cadencia promedio",
+    { min: 1, max: 300, integer: true }
+  );
+  if (!cadCheck.ok) return cadCheck;
+
+  const avgHrCheck = validateOptionalNumber(
+    payload.avg_hr,
+    "La FC promedio",
+    { min: 30, max: 250, integer: true }
+  );
+  if (!avgHrCheck.ok) return avgHrCheck;
+
+  const maxHrCheck = validateOptionalNumber(
+    payload.max_hr,
+    "La FC máxima",
+    { min: 30, max: 250, integer: true }
+  );
+  if (!maxHrCheck.ok) return maxHrCheck;
+
+  if (
+    avgHrCheck.value !== null &&
+    maxHrCheck.value !== null &&
+    avgHrCheck.value > maxHrCheck.value
+  ) {
+    return {
+      ok: false,
+      error: "La FC promedio no puede ser mayor que la FC máxima.",
+    };
   }
 
-  const distanceKm = toOptionalDistanceKm(payload.distance_km);
+  const notes = payload.notes?.trim() ? payload.notes.trim() : null;
+  if (notes && notes.length > 2000) {
+    return {
+      ok: false,
+      error: "Las notas no pueden superar los 2000 caracteres.",
+    };
+  }
+
   const bikeType =
     payload.discipline === "bike" &&
     payload.bike_type &&
@@ -498,19 +664,19 @@ export async function saveImportedActivity(
         ${payload.activity_date},
         ${payload.discipline},
         ${payload.source},
-        ${payload.external_id.trim()},
+        ${externalId},
         ${title},
         ${durationMin},
         ${distanceKm},
-        ${toOptionalPositiveInt(payload.elevation_gain_m)},
+        ${elevCheck.value},
         ${avgPace},
         ${avgSpeed},
-        ${toOptionalPositiveInt(payload.avg_cadence)},
-        ${toOptionalPositiveInt(payload.avg_hr)},
-        ${toOptionalPositiveInt(payload.max_hr)},
+        ${cadCheck.value},
+        ${avgHrCheck.value},
+        ${maxHrCheck.value},
         ${bikeType},
         ${rpe},
-        ${payload.notes?.trim() || null}
+        ${notes}
       )
       on conflict (user_id, source, external_id) do nothing
       returning id
@@ -524,14 +690,18 @@ export async function saveImportedActivity(
     }
 
     revalidatePath("/endurance");
+    revalidatePath("/report");
     revalidatePath("/");
     return { ok: true, data: { id: rows[0].id } };
   } catch (err) {
-    const msg =
-      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No se pudo guardar la actividad importada: ${msg}`,
+      error: sanitizeServerError(
+        "endurance/import",
+        err,
+        "No se pudo guardar la actividad importada en PostgreSQL local."
+      ),
     };
   }
 }
+

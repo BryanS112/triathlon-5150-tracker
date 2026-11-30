@@ -7,6 +7,7 @@ import { getAuthenticatedUser } from "@/lib/session";
 import { getValidStravaToken } from "@/lib/strava";
 import { addDays, parseISODate, toISODate } from "@/lib/date-utils";
 import { DISCIPLINE_CONFIG, SESSION_STATUS_CONFIG } from "@/lib/constants";
+import { isValidISODate, sanitizeServerError } from "@/lib/validation";
 import type {
   ActivityDiscipline,
   BikeType,
@@ -18,7 +19,6 @@ export type ActionResult<T = undefined> =
   | { ok: true; data: T }
   | { ok: false; error: string };
 
-const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const NO_SESSION = "Debes iniciar sesión para continuar.";
 
 /* ----------------------------- Calendar .ics ----------------------------- */
@@ -52,11 +52,13 @@ export async function generateIcsToken(): Promise<ActionResult> {
     revalidatePath("/integrations");
     return { ok: true, data: undefined };
   } catch (err) {
-    const msg =
-      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No se pudo generar el enlace del calendario: ${msg}`,
+      error: sanitizeServerError(
+        "integrations/generateIcsToken",
+        err,
+        "No se pudo generar el enlace privado del calendario."
+      ),
     };
   }
 }
@@ -83,11 +85,13 @@ export async function disconnectProvider(
     revalidatePath("/endurance");
     return { ok: true, data: undefined };
   } catch (err) {
-    const msg =
-      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No se pudo desconectar la integración: ${msg}`,
+      error: sanitizeServerError(
+        "integrations/disconnect",
+        err,
+        "No se pudo desconectar la integración."
+      ),
     };
   }
 }
@@ -162,13 +166,23 @@ export async function syncStravaActivities(): Promise<
         ignored++;
         continue;
       }
+
+      const activityDate = (a.start_date_local ?? "").slice(0, 10);
+      if (!isValidISODate(activityDate)) {
+        ignored++;
+        continue;
+      }
+
       totalValid++;
 
-      const durationMin = Math.max(1, Math.round(a.moving_time / 60));
+      const durationMin = Math.max(
+        1,
+        Math.min(1440, Math.round((a.moving_time || 60) / 60))
+      );
       const distanceKm =
         a.distance > 0 ? Math.round((a.distance / 1000) * 100) / 100 : null;
       const elevationGainM =
-        a.total_elevation_gain !== undefined
+        a.total_elevation_gain !== undefined && a.total_elevation_gain >= 0
           ? Math.round(a.total_elevation_gain)
           : null;
       const avgPaceSecKm =
@@ -211,11 +225,11 @@ export async function syncStravaActivities(): Promise<
         )
         values (
           ${user.id},
-          ${a.start_date_local.slice(0, 10)},
+          ${activityDate},
           ${mapped.discipline},
           'strava',
           ${String(a.id)},
-          ${a.name?.trim() || "Actividad de Strava"},
+          ${(a.name?.trim() || "Actividad de Strava").slice(0, 140)},
           ${durationMin},
           ${distanceKm},
           ${elevationGainM},
@@ -237,17 +251,20 @@ export async function syncStravaActivities(): Promise<
 
     revalidatePath("/endurance");
     revalidatePath("/integrations");
+    revalidatePath("/report");
     revalidatePath("/");
     return {
       ok: true,
       data: { inserted, duplicates: totalValid - inserted, ignored },
     };
   } catch (err) {
-    const msg =
-      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No se pudieron guardar las actividades de Strava: ${msg}`,
+      error: sanitizeServerError(
+        "integrations/syncStrava",
+        err,
+        "No se pudieron guardar las actividades de Strava en PostgreSQL local."
+      ),
     };
   }
 }
@@ -261,9 +278,12 @@ export async function saveNotionConfig(
   const user = await getAuthenticatedUser();
   if (!user) return { ok: false, error: NO_SESSION };
 
-  const cleanToken = token.trim();
-  const idMatch = databaseId.replace(/-/g, "").match(/[a-f0-9]{32}/i);
+  const cleanToken = (token ?? "").trim();
+  const idMatch = (databaseId ?? "").replace(/-/g, "").match(/[a-f0-9]{32}/i);
   if (!cleanToken) return { ok: false, error: "El token de Notion es obligatorio." };
+  if (cleanToken.length < 16 || cleanToken.length > 256 || /\s/.test(cleanToken)) {
+    return { ok: false, error: "El formato del token de Notion no es válido." };
+  }
   if (!idMatch) return { ok: false, error: "El ID de la base de datos no es válido." };
 
   const configJson = JSON.stringify({ database_id: idMatch[0].toLowerCase() });
@@ -294,11 +314,13 @@ export async function saveNotionConfig(
     revalidatePath("/calendar");
     return { ok: true, data: undefined };
   } catch (err) {
-    const msg =
-      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
     return {
       ok: false,
-      error: `No se pudo guardar la configuración de Notion: ${msg}`,
+      error: sanitizeServerError(
+        "integrations/saveNotionConfig",
+        err,
+        "No se pudo guardar la configuración de Notion."
+      ),
     };
   }
 }
@@ -345,34 +367,50 @@ export async function syncWeekToNotion(
 ): Promise<ActionResult<{ created: number; updated: number }>> {
   const user = await getAuthenticatedUser();
   if (!user) return { ok: false, error: NO_SESSION };
-  if (!ISO_DATE_REGEX.test(weekStartISO)) {
+  if (!isValidISODate(weekStartISO)) {
     return { ok: false, error: "La fecha de la semana no es válida." };
   }
 
-  const connRows = await sql<
-    { access_token: string | null; config: { database_id?: string } | null }[]
-  >`
-    select access_token, config
-    from public.integration_connections
-    where user_id = ${user.id} and provider = 'notion'
-    limit 1
-  `;
-  const conn = connRows[0];
-  const databaseId = conn?.config?.database_id;
-  if (!conn?.access_token || !databaseId) {
-    return { ok: false, error: "Notion no está conectado." };
-  }
-  const token = conn.access_token;
+  let token: string;
+  let databaseId: string;
+  let sessions: PlannedSession[];
 
-  const weekEnd = toISODate(addDays(parseISODate(weekStartISO), 6));
-  const sessions = await sql<PlannedSession[]>`
-    select *
-    from public.planned_sessions
-    where user_id = ${user.id}
-      and scheduled_date >= ${weekStartISO}
-      and scheduled_date <= ${weekEnd}
-    order by scheduled_date asc
-  `;
+  try {
+    const connRows = await sql<
+      { access_token: string | null; config: { database_id?: string } | null }[]
+    >`
+      select access_token, config
+      from public.integration_connections
+      where user_id = ${user.id} and provider = 'notion'
+      limit 1
+    `;
+    const conn = connRows[0];
+    const dbId = conn?.config?.database_id;
+    if (!conn?.access_token || !dbId) {
+      return { ok: false, error: "Notion no está conectado." };
+    }
+    token = conn.access_token;
+    databaseId = dbId;
+
+    const weekEnd = toISODate(addDays(parseISODate(weekStartISO), 6));
+    sessions = await sql<PlannedSession[]>`
+      select *
+      from public.planned_sessions
+      where user_id = ${user.id}
+        and scheduled_date >= ${weekStartISO}
+        and scheduled_date <= ${weekEnd}
+      order by scheduled_date asc
+    `;
+  } catch (err) {
+    return {
+      ok: false,
+      error: sanitizeServerError(
+        "integrations/syncWeekToNotion",
+        err,
+        "No se pudo consultar la configuración o sesiones para sincronizar con Notion."
+      ),
+    };
+  }
 
   let created = 0;
   let updated = 0;
@@ -428,3 +466,4 @@ export async function syncWeekToNotion(
   revalidatePath("/calendar");
   return { ok: true, data: { created, updated } };
 }
+

@@ -69,7 +69,7 @@ function parseConnectionParams(urlStr) {
 
 const databaseUrl =
   process.env.DATABASE_URL ||
-  "postgresql://postgres:brayan123.@localhost:5432/triathlon_5150";
+  "postgresql://postgres@localhost:5432/triathlon_5150";
 
 if (
   databaseUrl.includes("TU_CLAVE_POSTGRES") ||

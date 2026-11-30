@@ -3,6 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/session";
+import {
+  isValidISODate,
+  sanitizeServerError,
+  validateOptionalNumber,
+} from "@/lib/validation";
 import type { ZoneEntry, ZoneKey } from "@/types/database";
 
 export type ActionResult<T = undefined> =
@@ -27,29 +32,14 @@ export interface TrainingZonesInput {
   zones: ZoneEntry[];
 }
 
-const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const ZONE_KEYS: ZoneKey[] = ["Z1", "Z2", "Z3", "Z4", "Z5"];
 const RPE_RANGE_REGEX = /^(10|[1-9])(\s*[-–]\s*(10|[1-9]))?$/;
 
 function revalidateAll() {
   revalidatePath("/zones");
+  revalidatePath("/endurance");
   revalidatePath("/");
   revalidatePath("/report");
-}
-
-function optionalNumber(
-  v: number | null | undefined,
-  label: string,
-  min: number,
-  max: number,
-  integer = false
-): { ok: true; value: number | null } | { ok: false; error: string } {
-  if (v === null || v === undefined) return { ok: true, value: null };
-  const n = Number(v);
-  if (Number.isNaN(n) || n < min || n > max || (integer && !Number.isInteger(n))) {
-    return { ok: false, error: `${label} debe estar entre ${min} y ${max}.` };
-  }
-  return { ok: true, value: n };
 }
 
 export async function updateAthleteProfile(
@@ -62,24 +52,29 @@ export async function updateAthleteProfile(
   if (name && name.length > 120) {
     return { ok: false, error: "El nombre no puede superar los 120 caracteres." };
   }
-  const raceName = data.target_race_name.trim();
+  const raceName = (data.target_race_name ?? "").trim();
   if (!raceName) return { ok: false, error: "La carrera objetivo es obligatoria." };
   if (raceName.length > 120) {
     return { ok: false, error: "La carrera objetivo es demasiado larga." };
   }
-  if (!ISO_DATE_REGEX.test(data.target_race_date)) {
-    return { ok: false, error: "La fecha objetivo no es válida." };
+  if (!isValidISODate(data.target_race_date)) {
+    return { ok: false, error: "La fecha objetivo no es una fecha válida." };
   }
 
-  const height = optionalNumber(data.height_cm, "La estatura (cm)", 100, 250);
+  const height = validateOptionalNumber(
+    data.height_cm,
+    "La estatura (cm)",
+    { min: 100, max: 250, decimals: 1 }
+  );
   if (!height.ok) return height;
-  const weight = optionalNumber(data.weight_kg, "El peso (kg)", 30, 250);
+
+  const weight = validateOptionalNumber(
+    data.weight_kg,
+    "El peso (kg)",
+    { min: 30, max: 250, decimals: 2 }
+  );
   if (!weight.ok) return weight;
 
-  const roundedHeight =
-    height.value === null ? null : Math.round(height.value * 10) / 10;
-  const roundedWeight =
-    weight.value === null ? null : Math.round(weight.value * 100) / 100;
   const confirmed = Boolean(data.weight_is_confirmed);
 
   try {
@@ -98,8 +93,8 @@ export async function updateAthleteProfile(
         ${name},
         ${raceName},
         ${data.target_race_date},
-        ${roundedHeight},
-        ${roundedWeight},
+        ${height.value},
+        ${weight.value},
         ${confirmed}
       )
       on conflict (id) do update set
@@ -114,9 +109,14 @@ export async function updateAthleteProfile(
     revalidateAll();
     return { ok: true, data: undefined };
   } catch (err) {
-    const msg =
-      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
-    return { ok: false, error: msg };
+    return {
+      ok: false,
+      error: sanitizeServerError(
+        "zones/updateProfile",
+        err,
+        "No fue posible actualizar el perfil del atleta en PostgreSQL local."
+      ),
+    };
   }
 }
 
@@ -136,14 +136,24 @@ export async function upsertTrainingZones(
     return { ok: false, error: "El nombre de la prueba es demasiado largo." };
   }
   const date = data.calibration_date?.trim() || null;
-  if (date && !ISO_DATE_REGEX.test(date)) {
-    return { ok: false, error: "La fecha de la prueba no es válida." };
+  if (date && !isValidISODate(date)) {
+    return { ok: false, error: "La fecha de la prueba no es una fecha válida." };
   }
 
-  const hrMax = optionalNumber(data.hr_max, "La FC máxima", 100, 230, true);
+  const hrMax = validateOptionalNumber(data.hr_max, "La FC máxima", {
+    min: 100,
+    max: 230,
+    integer: true,
+  });
   if (!hrMax.ok) return hrMax;
-  const hrRest = optionalNumber(data.hr_rest, "La FC en reposo", 30, 120, true);
+
+  const hrRest = validateOptionalNumber(data.hr_rest, "La FC en reposo", {
+    min: 30,
+    max: 120,
+    integer: true,
+  });
   if (!hrRest.ok) return hrRest;
+
   if (hrMax.value !== null && hrRest.value !== null && hrRest.value >= hrMax.value) {
     return { ok: false, error: "La FC en reposo debe ser menor que la FC máxima." };
   }
@@ -155,17 +165,17 @@ export async function upsertTrainingZones(
   const zones: ZoneEntry[] = [];
   for (let i = 0; i < 5; i++) {
     const z = data.zones[i];
-    if (z.zone !== ZONE_KEYS[i]) {
+    if (!z || z.zone !== ZONE_KEYS[i]) {
       return { ok: false, error: "Las zonas deben estar en orden Z1 a Z5." };
     }
-    const rpe = z.rpe_range.trim();
+    const rpe = (z.rpe_range ?? "").trim();
     if (rpe && !RPE_RANGE_REGEX.test(rpe)) {
       return {
         ok: false,
         error: `${z.zone}: el rango de RPE debe ser 1–10 (ej. 3-4).`,
       };
     }
-    const clean = (v: string, max: number) => v.trim().slice(0, max);
+    const clean = (v: string, max: number) => (v ?? "").trim().slice(0, max);
     zones.push({
       zone: z.zone,
       name: clean(z.name, 60),
@@ -176,9 +186,16 @@ export async function upsertTrainingZones(
     });
   }
 
+  const notes = data.notes?.trim() || null;
+  if (notes && notes.length > 2000) {
+    return {
+      ok: false,
+      error: "Las notas no pueden superar los 2000 caracteres.",
+    };
+  }
+
   try {
     const zonesJson = JSON.stringify(zones);
-    const notes = data.notes?.trim() || null;
 
     await sql`
       insert into public.training_zones (
@@ -216,8 +233,14 @@ export async function upsertTrainingZones(
     revalidateAll();
     return { ok: true, data: undefined };
   } catch (err) {
-    const msg =
-      err instanceof Error ? err.message : "Error desconocido en PostgreSQL.";
-    return { ok: false, error: msg };
+    return {
+      ok: false,
+      error: sanitizeServerError(
+        "zones/upsertZones",
+        err,
+        "No fue posible guardar las zonas de entrenamiento en PostgreSQL local."
+      ),
+    };
   }
 }
+

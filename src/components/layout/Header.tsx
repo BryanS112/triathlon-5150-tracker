@@ -1,8 +1,7 @@
 import Link from "next/link";
-import { Bell, Gauge, LogOut, Plug } from "lucide-react";
+import { Bell, Gauge, Plug } from "lucide-react";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { signOut } from "@/app/auth/actions";
+import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export interface HeaderProps {
@@ -169,18 +168,6 @@ export function Header({
               <Plug className="size-4" />
             </Link>
             <ThemeToggle />
-            <form action={signOut}>
-              <Button
-                type="submit"
-                variant="ghost"
-                size="icon"
-                aria-label="Cerrar sesión"
-                title="Cerrar sesión"
-                className="text-[#8f96a3] hover:text-[#e57373] hover:bg-[#e57373]/10"
-              >
-                <LogOut className="size-4" />
-              </Button>
-            </form>
           </div>
         </div>
       </header>

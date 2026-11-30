@@ -25,6 +25,7 @@ export function RaceHero({
   recoverySubtitle,
   recoveryOptimal,
 }: RaceHeroProps) {
+  const displayName = firstName?.trim() || "Brayan Sandoval";
   const phaseLabel = activePhase ? activePhase.name : "Fase Base";
   const eyebrowText = activePhase
     ? `MICROCICLO · ${activePhase.name.toUpperCase()}`
@@ -41,7 +42,7 @@ export function RaceHero({
         </div>
 
         <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#e6e7ee] leading-tight">
-          {greeting}, {firstName}
+          {greeting}, {displayName}
         </h1>
 
         <p className="text-sm text-[#8f96a3]">

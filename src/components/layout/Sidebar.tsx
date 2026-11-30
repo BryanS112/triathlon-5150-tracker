@@ -2,14 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Flag, LogOut } from "lucide-react";
+import { Flag } from "lucide-react";
 import {
   NAV_ITEMS,
   SECONDARY_NAV_ITEMS,
 } from "@/components/layout/nav-items";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
-import { Button } from "@/components/ui/button";
-import { signOut } from "@/app/auth/actions";
 import { cn } from "@/lib/utils";
 
 export interface SidebarProps {
@@ -120,18 +118,6 @@ export function Sidebar({
             showLabel
             className="flex-1 justify-start gap-2.5 px-2.5 h-8 text-xs text-[#8f96a3] hover:text-[#e6e7ee] hover:bg-white/[0.04]"
           />
-          <form action={signOut}>
-            <Button
-              type="submit"
-              variant="ghost"
-              size="icon"
-              aria-label="Cerrar sesión"
-              title="Cerrar sesión"
-              className="size-8 text-[#8f96a3] hover:text-[#e57373] hover:bg-[#e57373]/10"
-            >
-              <LogOut className="size-3.5" />
-            </Button>
-          </form>
         </div>
       </div>
     </aside>

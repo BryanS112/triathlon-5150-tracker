@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
   if (!safeStateMatch(state, expected)) return done("invalid_state");
 
   const user = await getAuthenticatedUser();
-  if (!user) return NextResponse.redirect(`${base}/login`);
+  if (!user) return done("save_error", "No se pudo resolver el perfil local del atleta");
 
   try {
     const tokenRes = await fetch(STRAVA_TOKEN_URL, {

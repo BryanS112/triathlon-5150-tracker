@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
   }
 
   const user = await getAuthenticatedUser();
-  if (!user) return NextResponse.redirect(`${base}/login`);
+  if (!user) return NextResponse.redirect(`${base}/integrations?strava=db_error`);
 
   const state = crypto.randomUUID();
   const authorize = new URL("https://www.strava.com/oauth/authorize");

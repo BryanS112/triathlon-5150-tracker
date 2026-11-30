@@ -26,7 +26,9 @@ interface Props {
 export function AthleteProfileCard({ profile, recentWeights }: Props) {
   const router = useRouter();
   const [pending, startTransition] = React.useTransition();
-  const [name, setName] = React.useState(profile?.full_name ?? "");
+  const [name, setName] = React.useState(
+    profile?.full_name?.trim() || "Brayan Sandoval"
+  );
   const [raceName, setRaceName] = React.useState(
     profile?.target_race_name ?? "5150 Cartagena"
   );

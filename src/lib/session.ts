@@ -80,29 +80,84 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   return await verifySessionToken(token);
 }
 
+const DEFAULT_ATHLETE_ID = "00000000-0000-4000-8000-000000005150";
+const DEFAULT_ATHLETE_EMAIL = "brayan.sandoval@local.5150";
+const DEFAULT_ATHLETE_NAME = "Brayan Sandoval";
+const DEFAULT_RACE_NAME = "5150 Cartagena";
+const DEFAULT_RACE_DATE = "2027-09-05";
+const DEFAULT_HEIGHT_CM = 170;
+const DEFAULT_WEIGHT_KG = 68;
+
 /**
- * Garantiza que el usuario de la sesión exista en public.users y public.profiles
- * para evitar violaciones de clave foránea tras reiniciar el contenedor o volumen.
+ * Garantiza que el usuario exista en public.users y public.profiles
+ * preservando sus datos previos si ya existen.
  */
 export async function ensureMinimumProfile(user: SessionUser): Promise<void> {
   await sql`
     insert into public.users (id, email, password_hash)
-    values (${user.id}, ${user.email}, 'session-placeholder')
+    values (${user.id}, ${user.email}, 'single-athlete-local')
     on conflict (id) do nothing
   `;
   await sql`
-    insert into public.profiles (id)
-    values (${user.id})
+    insert into public.profiles (
+      id,
+      full_name,
+      target_race_name,
+      target_race_date,
+      height_cm,
+      weight_kg
+    )
+    values (
+      ${user.id},
+      ${DEFAULT_ATHLETE_NAME},
+      ${DEFAULT_RACE_NAME},
+      ${DEFAULT_RACE_DATE},
+      ${DEFAULT_HEIGHT_CM},
+      ${DEFAULT_WEIGHT_KG}
+    )
     on conflict (id) do nothing
+  `;
+  await sql`
+    update public.profiles
+    set full_name = ${DEFAULT_ATHLETE_NAME}
+    where id = ${user.id}
+      and (full_name is null or btrim(full_name) = '')
   `;
 }
 
 /**
- * Obtiene el usuario autenticado y garantiza su fila mínima en public.profiles.
+ * Resuelve automáticamente el atleta único local en PostgreSQL (single-athlete)
+ * sin requerir cookies ni AUTH_SECRET:
+ * - Si ya existe un usuario/perfil en public.users / public.profiles, lo reutiliza
+ *   conservando todos sus datos previos.
+ * - Si la base está vacía, crea el registro de Brayan Sandoval con sus datos base.
  */
 export async function getAuthenticatedUser(): Promise<SessionUser | null> {
-  const user = await getSessionUser();
-  if (!user) return null;
-  await ensureMinimumProfile(user);
-  return user;
+  const existing = await sql<SessionUser[]>`
+    select u.id, u.email
+    from public.users u
+    left join public.profiles p on p.id = u.id
+    order by (p.id is not null) desc, u.created_at asc
+    limit 1
+  `;
+
+  if (existing[0]) {
+    await ensureMinimumProfile(existing[0]);
+    return existing[0];
+  }
+
+  const defaultUser: SessionUser = {
+    id: DEFAULT_ATHLETE_ID,
+    email: DEFAULT_ATHLETE_EMAIL,
+  };
+  await ensureMinimumProfile(defaultUser);
+
+  const created = await sql<SessionUser[]>`
+    select id, email
+    from public.users
+    order by created_at asc
+    limit 1
+  `;
+
+  return created[0] ?? defaultUser;
 }

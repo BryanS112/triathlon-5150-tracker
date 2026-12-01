@@ -44,14 +44,26 @@ function parseConnectionParams(urlStr: string) {
   };
 }
 
+function isLocalHost(host: string): boolean {
+  const h = host.toLowerCase();
+  return h === "localhost" || h === "127.0.0.1" || h === "::1";
+}
+
 function createSqlClient() {
-  const params = parseConnectionParams(getDatabaseUrl());
+  const url = getDatabaseUrl();
+  const params = parseConnectionParams(url);
+  const remote = !isLocalHost(params.host);
+  const isPooler =
+    params.host.includes("pooler.supabase.com") || params.port === 6543;
+
   return postgres({
     host: params.host,
     port: params.port,
     username: params.username,
     password: params.password,
     database: params.database,
+    ssl: remote ? "require" : false,
+    prepare: isPooler ? false : true,
     max: 10,
     idle_timeout: 20,
     connect_timeout: 10,

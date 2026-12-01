@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Bell, Gauge, Plug } from "lucide-react";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
+import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -169,6 +170,7 @@ export function Header({
             >
               <Plug className="size-4" />
             </Link>
+            <PwaInstallButton compact />
             <ThemeToggle />
           </div>
         </div>

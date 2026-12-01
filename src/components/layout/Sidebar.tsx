@@ -8,6 +8,7 @@ import {
   SECONDARY_NAV_ITEMS,
 } from "@/components/layout/nav-items";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
+import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
 import { cn } from "@/lib/utils";
 
 export interface SidebarProps {
@@ -118,11 +119,12 @@ export function Sidebar({
           </div>
         </Link>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
           <ThemeToggle
             showLabel
             className="flex-1 justify-start gap-2.5 px-2.5 h-9 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/70"
           />
+          <PwaInstallButton compact />
         </div>
       </div>
     </aside>

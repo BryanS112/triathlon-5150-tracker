@@ -1,0 +1,28 @@
+{
+  "id": "/",
+  "name": "5150 Tracker — Preparación Cartagena",
+  "short_name": "5150 Tracker",
+  "description": "Seguimiento de entrenamiento híbrido y triatlón 5150 Cartagena",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0c0e13",
+  "theme_color": "#0c0e13",
+  "lang": "es",
+  "categories": ["sports", "fitness", "health"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

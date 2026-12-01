@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { sql } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/session";
 import { getAppUrl, isStravaConfigured } from "@/lib/strava";
+import { getSupabaseConfig, isSupabaseConfigured } from "@/lib/supabase";
 import {
   IntegrationsView,
   type IntegrationsViewProps,
@@ -68,6 +69,7 @@ async function IntegrationsContent({
   const { strava, error_detail } = await searchParams;
 
   const appUrl = getPreferredLocalOrigin();
+  const supaCfg = getSupabaseConfig();
   const props: IntegrationsViewProps = {
     stravaConfigured: isStravaConfigured(),
     stravaConnected: false,
@@ -78,6 +80,8 @@ async function IntegrationsContent({
     icsUrl: null,
     notionConnected: false,
     notionDatabaseId: null,
+    supabaseConfigured: isSupabaseConfigured(),
+    supabaseUrl: supaCfg?.url ?? null,
   };
 
   try {

@@ -24,6 +24,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SyncStravaButton } from "@/components/integrations/SyncStravaButton";
+import { BackupSyncPanel } from "@/components/integrations/BackupSyncPanel";
 import {
   disconnectProvider,
   exportPlannedSessionsForNotion,
@@ -44,6 +45,8 @@ export interface IntegrationsViewProps {
   icsUrl: string | null;
   notionConnected: boolean;
   notionDatabaseId: string | null;
+  supabaseConfigured?: boolean;
+  supabaseUrl?: string | null;
 }
 
 const STRAVA_FLASH: Record<string, { ok: boolean; text: string }> = {
@@ -244,6 +247,11 @@ export function IntegrationsView(props: IntegrationsViewProps) {
       {error && <Notice ok={false}>{error}</Notice>}
 
       <div className="grid gap-4 md:grid-cols-2">
+        <BackupSyncPanel
+          supabaseConfigured={Boolean(props.supabaseConfigured)}
+          supabaseUrl={props.supabaseUrl ?? null}
+        />
+
         {/* Strava */}
         <Card className="space-y-4 p-4">
           <CardHeader

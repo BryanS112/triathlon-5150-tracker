@@ -184,3 +184,28 @@ create table if not exists public.integration_connections (
 
 create or replace view public.integrations as
   select * from public.integration_connections;
+
+-- ============================================================================
+-- Compatibilidad automática con Supabase (roles anon / authenticated)
+-- y semilla idempotente del atleta único (Brayan Sandoval)
+-- ============================================================================
+insert into public.users (id, email, password_hash)
+select '00000000-0000-4000-8000-000000005150', 'brayan.sandoval@local.5150', 'single-athlete-local'
+where not exists (select 1 from public.users);
+
+insert into public.profiles (id, full_name, target_race_name, target_race_date, height_cm, weight_kg)
+select u.id, 'Brayan Sandoval', '5150 Cartagena', '2027-09-05', 170, 68
+from public.users u
+where not exists (select 1 from public.profiles p where p.id = u.id)
+limit 1;
+
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    execute 'grant usage on schema public to anon, authenticated';
+    execute 'grant select, insert, update, delete on all tables in schema public to anon, authenticated';
+    execute 'grant usage, select on all sequences in schema public to anon, authenticated';
+    execute 'alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated';
+  end if;
+end
+$$;

@@ -28,10 +28,10 @@ export const metadata: Metadata = {
 function EnduranceSkeleton() {
   return (
     <div className="space-y-6 animate-pulse">
-      <div className="h-24 rounded-2xl bg-[#13161d]" />
-      <div className="h-72 rounded-2xl bg-[#13161d]" />
-      <div className="h-72 rounded-2xl bg-[#13161d]" />
-      <div className="h-64 rounded-2xl bg-[#13161d]" />
+      <div className="h-24 rounded-2xl bg-card" />
+      <div className="h-72 rounded-2xl bg-card" />
+      <div className="h-72 rounded-2xl bg-card" />
+      <div className="h-64 rounded-2xl bg-card" />
     </div>
   );
 }

@@ -537,7 +537,7 @@ export function EnduranceView({
       />
 
       {/* Encabezado de registro e integraciones */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-t border-white/5 pt-8 pb-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-t border-border pt-8 pb-2">
         <div className="flex items-center gap-3">
           <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/12 text-primary">
             <Activity className="size-5" />

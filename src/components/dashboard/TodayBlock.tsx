@@ -302,12 +302,12 @@ export function TodayBlock({
         className="grid gap-5 lg:grid-cols-12 items-stretch scroll-mt-20"
       >
         {/* Columna izquierda (65% -> 8 cols): Sesión Principal */}
-        <section className="lg:col-span-8 rounded-2xl border border-white/5 bg-[#13161d] p-5 sm:p-7 flex flex-col justify-between space-y-6">
+        <section className="lg:col-span-8 rounded-2xl border border-border bg-card p-5 sm:p-7 flex flex-col justify-between space-y-6">
           <div className="space-y-5">
             {/* Selector si hay múltiples sesiones hoy */}
             {todaySessions.length > 1 && (
-              <div className="flex flex-wrap items-center gap-2 pb-1 border-b border-white/5">
-                <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#8f96a3] mr-1">
+              <div className="flex flex-wrap items-center gap-2 pb-1 border-b border-border">
+                <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground mr-1">
                   Sesiones hoy ({todaySessions.length}):
                 </span>
                 {todaySessions.map((s, idx) => (
@@ -318,8 +318,8 @@ export function TodayBlock({
                     className={cn(
                       "rounded-full px-3 py-1 text-xs font-medium transition-colors border",
                       idx === safeIdx
-                        ? "border-[#c7b59d]/40 bg-[#c7b59d]/15 text-[#c7b59d]"
-                        : "border-white/5 bg-[#181c24] text-[#8f96a3] hover:text-[#e6e7ee]"
+                        ? "border-champagne/40 bg-champagne/15 text-champagne"
+                        : "border-border bg-muted text-muted-foreground hover:text-foreground"
                     )}
                   >
                     {DISCIPLINE_CONFIG[s.discipline].shortLabel} · {s.title}
@@ -329,19 +329,19 @@ export function TodayBlock({
             )}
 
             {error && (
-              <p role="alert" className="text-xs text-[#e57373]">
+              <p role="alert" className="text-xs text-destructive">
                 {error}
               </p>
             )}
 
             {!primarySession ? (
-              <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-white/10 bg-[#181c24]/50 px-6 py-12 text-center">
-                <CalendarOff className="size-7 text-[#8f96a3]" />
+              <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border bg-muted/50 px-6 py-12 text-center">
+                <CalendarOff className="size-7 text-muted-foreground" />
                 <div className="space-y-1">
-                  <p className="font-display text-lg font-semibold text-[#e6e7ee]">
+                  <p className="font-display text-lg font-semibold text-foreground">
                     Día de descanso / sin sesiones programadas
                   </p>
-                  <p className="text-xs text-[#8f96a3]">
+                  <p className="text-xs text-muted-foreground">
                     Planifica tu próxima sesión o registra una actividad libre.
                   </p>
                 </div>
@@ -349,7 +349,7 @@ export function TodayBlock({
                   href="/calendar"
                   className={cn(
                     buttonVariants({ size: "sm" }),
-                    "mt-2 bg-[#c7b59d] text-[#0c0e13] hover:bg-[#d5c5af]"
+                    "mt-2 bg-primary text-primary-foreground hover:bg-primary/90"
                   )}
                 >
                   Ir al calendario
@@ -369,19 +369,19 @@ export function TodayBlock({
                     {/* Top badges + Hora/Duración */}
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center gap-1.5 rounded-md border border-white/5 bg-[#181c24] px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#c7b59d]">
-                          <span className="size-1.5 rounded-full bg-[#c7b59d]" />
+                        <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-champagne">
+                          <span className="size-1.5 rounded-full bg-champagne" />
                           SESIÓN DE HOY · {cfg.shortLabel.toUpperCase()}
                         </span>
 
                         <span
                           className={cn(
-                            "inline-flex items-center rounded-md border px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em]",
+                            "inline-flex items-center rounded-md border px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.14em]",
                             isCompleted
-                              ? "border-[#7fa088]/30 bg-[#7fa088]/10 text-[#7fa088]"
+                              ? "border-moss/30 bg-moss/10 text-moss"
                               : isSkipped
-                                ? "border-white/10 bg-[#181c24] text-[#8f96a3]"
-                                : "border-white/10 bg-[#181c24] text-[#8f96a3]"
+                                ? "border-border bg-muted text-muted-foreground"
+                                : "border-border bg-muted text-muted-foreground"
                           )}
                         >
                           {isCompleted
@@ -392,14 +392,14 @@ export function TodayBlock({
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-3 font-mono text-xs text-[#8f96a3] tabular-nums">
+                      <div className="flex items-center gap-3 font-mono text-xs text-muted-foreground tabular-nums">
                         <span className="inline-flex items-center gap-1.5">
-                          <Clock className="size-3.5 text-[#c7b59d]" />
+                          <Clock className="size-3.5 text-champagne" />
                           {timeLabel ?? "Flexible"}
                           {primarySession.target_duration_min != null &&
                             ` · ${primarySession.target_duration_min} min`}
                         </span>
-                        <span className="hidden sm:inline text-white/15">|</span>
+                        <span className="hidden sm:inline text-foreground/20">|</span>
                         <span className="hidden sm:inline">
                           4 Bloques de Trabajo
                         </span>
@@ -408,10 +408,10 @@ export function TodayBlock({
 
                     {/* Título grande y descripción breve */}
                     <div className="space-y-2">
-                      <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#e6e7ee]">
+                      <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">
                         {primarySession.title}
                       </h2>
-                      <p className="max-w-2xl text-sm leading-relaxed text-[#8f96a3]">
+                      <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
                         {primarySession.notes
                           ? primarySession.notes
                           : `Protocolo estructurado de ${cfg.label.toLowerCase()} orientado a la adaptación progresiva rumbo a Cartagena 5150.`}
@@ -423,20 +423,20 @@ export function TodayBlock({
                       {subBlocks.map((block) => (
                         <div
                           key={block.tag}
-                          className="rounded-xl border border-white/5 bg-[#181c24] p-4 transition-colors hover:border-white/10"
+                          className="rounded-xl bg-muted/60 p-4"
                         >
-                          <div className="flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.16em]">
-                            <span className="text-[#c7b59d] font-semibold">
+                          <div className="flex items-center justify-between gap-2 font-mono text-[11px] uppercase tracking-[0.16em]">
+                            <span className="text-champagne font-semibold">
                               {block.tag}
                             </span>
-                            <span className="text-[#8f96a3] tabular-nums">
+                            <span className="text-muted-foreground tabular-nums">
                               {block.metric}
                             </span>
                           </div>
-                          <p className="mt-2 font-display text-sm font-semibold text-[#e6e7ee] truncate">
+                          <p className="mt-2 font-display text-sm font-semibold text-foreground truncate">
                             {block.title}
                           </p>
-                          <p className="mt-1 text-xs text-[#8f96a3] truncate">
+                          <p className="mt-1 text-xs text-muted-foreground truncate">
                             {block.detail}
                           </p>
                         </div>
@@ -450,13 +450,13 @@ export function TodayBlock({
 
           {/* Botones de acción abajo */}
           {primarySession && (
-            <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-white/5">
+            <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-border">
               {primarySession.status !== "completed" ? (
                 <Button
                   type="button"
                   disabled={busyId === primarySession.id}
                   onClick={() => handleQuickComplete(primarySession)}
-                  className="flex-1 min-w-[220px] h-11 rounded-xl bg-[#c7b59d] text-[#0c0e13] font-mono text-xs font-bold uppercase tracking-[0.12em] hover:bg-[#d6c6b0] shadow-none"
+                  className="flex-1 min-w-[220px] h-11 rounded-xl bg-primary text-primary-foreground font-mono text-xs font-bold uppercase tracking-[0.12em] hover:bg-primary/90 shadow-none"
                 >
                   {busyId === primarySession.id ? (
                     <Loader2 className="size-4 animate-spin" />
@@ -472,7 +472,7 @@ export function TodayBlock({
                   </span>
                 </Button>
               ) : (
-                <div className="flex flex-1 items-center gap-2 rounded-xl border border-[#7fa088]/25 bg-[#7fa088]/10 px-4 h-11 text-xs font-mono font-semibold uppercase tracking-[0.12em] text-[#7fa088]">
+                <div className="flex flex-1 items-center gap-2 rounded-xl border border-moss/25 bg-moss/10 px-4 h-11 text-xs font-mono font-semibold uppercase tracking-[0.12em] text-moss">
                   <CheckCircle2 className="size-4" />
                   <span>SESIÓN COMPLETADA</span>
                 </div>
@@ -480,7 +480,7 @@ export function TodayBlock({
 
               <Link
                 href={protocolHrefForDiscipline(primarySession.discipline)}
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#181c24] px-5 font-mono text-xs font-semibold uppercase tracking-[0.12em] text-[#e6e7ee] transition-colors hover:border-[#c7b59d]/40 hover:text-[#c7b59d]"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-muted px-5 font-mono text-xs font-semibold uppercase tracking-[0.12em] text-foreground transition-colors hover:border-champagne/40 hover:text-champagne"
               >
                 <span>VER PROTOCOLO COMPLETO</span>
                 <ArrowRight className="size-3.5" />
@@ -492,7 +492,7 @@ export function TodayBlock({
                     type="button"
                     size="icon"
                     variant="ghost"
-                    className="size-11 rounded-xl border border-white/5 bg-[#181c24] text-[#8f96a3] hover:text-[#e57373]"
+                    className="size-11 rounded-xl border border-border bg-muted text-muted-foreground hover:text-destructive"
                     disabled={busyId === primarySession.id}
                     onClick={() =>
                       void handleStatus(primarySession.id, "skipped")
@@ -508,23 +508,23 @@ export function TodayBlock({
         </section>
 
         {/* Columna derecha (35% -> 4 cols): Día Siguiente */}
-        <aside className="lg:col-span-4 rounded-2xl border border-white/5 bg-[#13161d] p-5 sm:p-6 flex flex-col justify-between space-y-5">
+        <aside className="lg:col-span-4 rounded-2xl border border-border bg-card p-5 sm:p-6 flex flex-col justify-between space-y-5">
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[#c7b59d]">
+              <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-champagne">
                 <Calendar className="size-3.5" />
                 DÍA SIGUIENTE
               </span>
-              <span className="font-mono text-[11px] text-[#8f96a3] tabular-nums">
+              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
                 {tomorrowLabel}
               </span>
             </div>
 
             <div className="space-y-1.5">
-              <h3 className="font-display text-lg font-semibold tracking-tight text-[#e6e7ee] line-clamp-2">
+              <h3 className="font-display text-lg font-semibold tracking-tight text-foreground line-clamp-2">
                 {tomorrowHeadline}
               </h3>
-              <p className="text-xs leading-relaxed text-[#8f96a3]">
+              <p className="text-xs leading-relaxed text-muted-foreground">
                 {tomorrowSessions.length > 0
                   ? `${tomorrowSessions.length} ${
                       tomorrowSessions.length === 1
@@ -538,7 +538,7 @@ export function TodayBlock({
             {/* Lista de tarjetas internas por sesión de mañana */}
             <div className="space-y-2.5">
               {tomorrowSessions.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-white/10 bg-[#181c24]/60 p-4 text-center text-xs text-[#8f96a3]">
+                <div className="rounded-xl border border-dashed border-border bg-muted/60 p-4 text-center text-xs text-muted-foreground">
                   Sin sesiones programadas para mañana.
                 </div>
               ) : (
@@ -549,23 +549,23 @@ export function TodayBlock({
                   return (
                     <div
                       key={s.id}
-                      className="rounded-xl border border-white/5 bg-[#181c24] p-3.5 space-y-2 transition-colors hover:border-white/10"
+                      className="rounded-xl bg-muted/60 p-3.5 space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#c7b59d]">
+                        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-champagne">
                           <Icon className="size-3" />
                           {cfg.shortLabel}
                         </span>
-                        <span className="font-mono text-[11px] text-[#8f96a3] tabular-nums">
+                        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
                           {time ?? "Programada"}
                         </span>
                       </div>
 
-                      <p className="font-display text-sm font-semibold text-[#e6e7ee] truncate">
+                      <p className="font-display text-sm font-semibold text-foreground truncate">
                         {s.title}
                       </p>
 
-                      <div className="flex items-center justify-between text-[11px] font-mono text-[#8f96a3] tabular-nums">
+                      <div className="flex items-center justify-between text-[11px] font-mono text-muted-foreground tabular-nums">
                         <span>
                           {s.target_duration_min != null
                             ? `${s.target_duration_min} min`
@@ -583,21 +583,21 @@ export function TodayBlock({
           </div>
 
           {/* Resumen inferior de duración y carga estimada */}
-          <div className="space-y-3 border-t border-white/5 pt-4">
+          <div className="space-y-3 border-t border-border pt-4">
             <div className="flex items-center justify-between text-xs">
               <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
                   DURACIÓN TOTAL
                 </p>
-                <p className="font-display text-base font-semibold text-[#e6e7ee] tabular-nums">
+                <p className="font-display text-base font-semibold text-foreground tabular-nums">
                   {tomorrowTotalMin > 0 ? `${tomorrowTotalMin} min` : "—"}
                 </p>
               </div>
               <div className="text-right">
-                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
                   CARGA ESTIMADA
                 </p>
-                <p className="font-display text-base font-semibold text-[#c7b59d] tabular-nums">
+                <p className="font-display text-base font-semibold text-champagne tabular-nums">
                   {tomorrowEstLoad > 0 ? `~${tomorrowEstLoad} sRPE` : "0 sRPE"}
                 </p>
               </div>
@@ -605,7 +605,7 @@ export function TodayBlock({
 
             <Link
               href="/calendar"
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/5 bg-[#181c24] py-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8f96a3] transition-colors hover:border-[#c7b59d]/30 hover:text-[#e6e7ee]"
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-muted py-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground transition-colors hover:border-champagne/30 hover:text-foreground"
             >
               <span>Ver agenda completa</span>
               <ArrowRight className="size-3" />

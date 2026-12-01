@@ -46,15 +46,15 @@ const FALLBACK_RACE_DATE = "2027-09-05";
 function DashboardSkeleton() {
   return (
     <div className="space-y-6 animate-pulse">
-      <div className="h-24 rounded-2xl bg-[#13161d]" />
+      <div className="h-24 rounded-2xl bg-card" />
       <div className="grid gap-5 lg:grid-cols-12">
-        <div className="h-80 rounded-2xl bg-[#13161d] lg:col-span-8" />
-        <div className="h-80 rounded-2xl bg-[#13161d] lg:col-span-4" />
+        <div className="h-80 rounded-2xl bg-card lg:col-span-8" />
+        <div className="h-80 rounded-2xl bg-card lg:col-span-4" />
       </div>
-      <div className="h-24 rounded-2xl bg-[#13161d]" />
+      <div className="h-24 rounded-2xl bg-card" />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {Array.from({ length: 8 }).map((_, i) => (
-          <div key={i} className="h-20 rounded-xl bg-[#13161d]" />
+          <div key={i} className="h-20 rounded-xl bg-card" />
         ))}
       </div>
     </div>

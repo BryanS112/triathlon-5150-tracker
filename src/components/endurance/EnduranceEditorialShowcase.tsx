@@ -1,16 +1,13 @@
 "use client";
 
 import * as React from "react";
-import Image from "next/image";
 import Link from "next/link";
 import {
   Activity,
-  Bike,
   Calendar,
   Footprints,
   Gauge,
   SlidersHorizontal,
-  Waves,
   Wind,
 } from "lucide-react";
 import {
@@ -21,12 +18,16 @@ import {
   XAxis,
 } from "recharts";
 import { cn } from "@/lib/utils";
+import { DisciplinePhoto } from "@/components/ui/DisciplinePhoto";
 import type {
   CompletedActivity,
   PlannedSession,
   TrainingPhase,
   TrainingZone,
 } from "@/types/database";
+
+const PHOTO_CLASS =
+  "aspect-[16/10] w-full sm:aspect-[16/9] lg:col-span-6 lg:aspect-auto lg:h-full lg:min-h-[380px]";
 
 type DisciplineFilter = "all" | "bike" | "run" | "swim";
 
@@ -251,54 +252,54 @@ export function EnduranceEditorialShowcase({
       {/* Cabecera editorial + 3 KPIs compactos */}
       <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div className="space-y-2">
-          <div className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#c7b59d]">
-            <span className="size-1.5 rounded-full bg-[#c7b59d]" />
+          <div className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-champagne">
+            <span className="size-1.5 rounded-full bg-champagne" />
             <span>PROGRAMA ÉLITE 5150 - CARTAGENA DE INDIAS</span>
           </div>
-          <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#e6e7ee]">
+          <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-foreground">
             Rendimiento &amp; Disciplinas
           </h1>
-          <p className="text-sm text-[#8f96a3]">
+          <p className="text-sm text-muted-foreground">
             Preparación Triatlón 5150 Cartagena · Métricas y Proyección de Carga
             Aeróbica
           </p>
         </div>
 
         <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
-          <div className="rounded-xl border border-white/5 bg-[#13161d] px-4 py-3">
-            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#8f96a3]">
+          <div className="min-w-0 rounded-xl border border-border bg-card px-3 py-3 sm:px-4">
+            <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
               DISTANCIA TOTAL
             </p>
-            <p className="mt-1 font-display text-lg font-semibold text-[#e6e7ee] tabular-nums">
-              51.5 <span className="text-xs font-normal text-[#8f96a3]">km</span>
+            <p className="mt-1 font-display text-lg font-semibold text-foreground tabular-nums">
+              51.5 <span className="text-xs font-normal text-muted-foreground">km</span>
             </p>
           </div>
-          <div className="rounded-xl border border-white/5 bg-[#13161d] px-4 py-3">
-            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#8f96a3]">
+          <div className="min-w-0 rounded-xl border border-border bg-card px-3 py-3 sm:px-4">
+            <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
               TSB PROYECTADO
             </p>
             <p
               className={cn(
                 "mt-1 font-display text-lg font-semibold tabular-nums",
-                hasTsb ? "text-[#7fa088]" : "text-[#e6e7ee]"
+                hasTsb ? "text-moss" : "text-foreground"
               )}
             >
               {tsbFormatted ?? "—"}{" "}
               <span
                 className={cn(
                   "text-xs font-normal",
-                  hasTsb ? "text-[#7fa088]" : "text-[#8f96a3]"
+                  hasTsb ? "text-moss" : "text-muted-foreground"
                 )}
               >
                 {tsbStatus}
               </span>
             </p>
           </div>
-          <div className="rounded-xl border border-white/5 bg-[#13161d] px-4 py-3">
-            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#8f96a3]">
+          <div className="min-w-0 rounded-xl border border-border bg-card px-3 py-3 sm:px-4">
+            <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
               FASE ACTUAL
             </p>
-            <p className="mt-1 font-display text-base sm:text-lg font-semibold text-[#e6e7ee] truncate">
+            <p className="mt-1 font-display text-base sm:text-lg font-semibold text-foreground truncate">
               {activePhase?.name || "—"}
             </p>
           </div>
@@ -315,10 +316,10 @@ export function EnduranceEditorialShowcase({
               type="button"
               onClick={() => handlePillClick(pill.key)}
               className={cn(
-                "rounded-full px-4 py-1.5 text-xs font-medium transition-all border",
+                "min-h-10 rounded-full px-4 py-2 text-sm font-medium transition-colors border active:scale-[0.98]",
                 active
-                  ? "border-[#c7b59d]/40 bg-[#c7b59d]/15 text-[#c7b59d]"
-                  : "border-white/5 bg-[#13161d] text-[#8f96a3] hover:border-white/15 hover:text-[#e6e7ee]"
+                  ? "border-champagne/40 bg-champagne/15 text-champagne"
+                  : "border-border bg-card text-muted-foreground hover:border-foreground/20 hover:text-foreground"
               )}
             >
               {pill.label}
@@ -331,40 +332,30 @@ export function EnduranceEditorialShowcase({
       <div className="space-y-5">
         {/* 1. CICLISMO */}
         {(filter === "all" || filter === "bike") && (
-          <article className="grid overflow-hidden rounded-2xl border border-white/5 bg-[#13161d] lg:grid-cols-12">
+          <article className="grid overflow-hidden rounded-2xl border border-border bg-card lg:grid-cols-12">
             {/* Fotografía izquierda */}
-            <div className="relative min-h-[240px] lg:min-h-[340px] lg:col-span-6 overflow-hidden">
-              <Image
-                src="/images/disciplines/cycling-road.jpg"
-                alt="Ciclismo de ruta 5150 Cartagena"
-                fill
-                sizes="(min-width: 1024px) 50vw, 100vw"
-                className="object-cover object-center"
-              />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#0c0e13]/30 via-transparent to-[#13161d]" />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#13161d] via-transparent to-transparent lg:hidden" />
-
-              <span className="absolute top-4 left-4 inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#090b0f]/80 backdrop-blur-md px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#e6e7ee]">
-                <Bike className="size-3 text-[#c7b59d]" />
-                SEGMENTO 02
-              </span>
-            </div>
+            <DisciplinePhoto
+              discipline="bike"
+              label="Segmento 02 · Ciclismo"
+              priority
+              className={PHOTO_CLASS}
+            />
 
             {/* Panel derecho */}
-            <div className="lg:col-span-6 p-6 sm:p-8 flex flex-col justify-between space-y-5">
+            <div className="lg:col-span-6 p-5 sm:p-8 flex flex-col justify-between space-y-5">
               <div className="space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#e6e7ee]">
+                    <h2 className="font-display text-xl sm:text-2xl font-semibold text-foreground">
                       Ciclismo · Evolution Pro &amp; Ruta
                     </h2>
-                    <p className="mt-1 text-xs text-[#8f96a3]">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       Control de tiempo, distancia, cadencia (RPM), velocidad y
                       resistencia percibida
                     </p>
                   </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-md border border-[#7fa088]/25 bg-[#7fa088]/10 px-2.5 py-1 font-mono text-[10px] font-medium text-[#7fa088]">
-                    <span className="size-1.5 rounded-full bg-[#7fa088]" />
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-moss/25 bg-moss/10 px-2.5 py-1 font-mono text-[11px] font-medium text-moss">
+                    <span className="size-1.5 rounded-full bg-moss" />
                     {bikeActs.length > 0
                       ? `${bikeActs.length} salidas reg.`
                       : "Sin salidas aún"}
@@ -373,47 +364,47 @@ export function EnduranceEditorialShowcase({
 
                 {/* 4 KPIs reales (Evolution Pro & Ruta) */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3">
-                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                  <div className="rounded-xl bg-muted/60 p-3">
+                    <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
                       DISTANCIA OBJ.
                     </p>
-                    <p className="mt-1.5 font-display text-lg font-semibold text-[#e6e7ee] tabular-nums">
+                    <p className="mt-1.5 font-display text-lg font-semibold text-foreground tabular-nums">
                       {bikeTargetDist}{" "}
-                      <span className="text-xs font-normal text-[#8f96a3]">
+                      <span className="text-xs font-normal text-muted-foreground">
                         km
                       </span>
                     </p>
                   </div>
-                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3">
-                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                  <div className="rounded-xl bg-muted/60 p-3">
+                    <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
                       RPM PROMEDIO
                     </p>
-                    <p className="mt-1.5 font-display text-lg font-semibold text-[#e6e7ee] tabular-nums">
+                    <p className="mt-1.5 font-display text-lg font-semibold text-foreground tabular-nums">
                       {avgBikeCadence ?? "—"}{" "}
-                      <span className="text-xs font-normal text-[#8f96a3]">
+                      <span className="text-xs font-normal text-muted-foreground">
                         rpm
                       </span>
                     </p>
                   </div>
-                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3">
-                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                  <div className="rounded-xl bg-muted/60 p-3">
+                    <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
                       VEL. PROMEDIO
                     </p>
-                    <p className="mt-1.5 font-display text-lg font-semibold text-[#e6e7ee] tabular-nums">
+                    <p className="mt-1.5 font-display text-lg font-semibold text-foreground tabular-nums">
                       {avgBikeSpeed ?? bikeZone.metric ?? "—"}{" "}
-                      <span className="text-xs font-normal text-[#8f96a3]">
+                      <span className="text-xs font-normal text-muted-foreground">
                         km/h
                       </span>
                     </p>
                   </div>
-                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3">
-                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                  <div className="rounded-xl bg-muted/60 p-3">
+                    <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
                       RPE OBJETIVO
                     </p>
-                    <p className="mt-1.5 font-display text-lg font-semibold text-[#c7b59d] tabular-nums">
+                    <p className="mt-1.5 font-display text-lg font-semibold text-champagne tabular-nums">
                       {bikeTargetRpe ?? "—"}
                       {bikeTargetRpe && (
-                        <span className="text-xs font-normal text-[#8f96a3]">
+                        <span className="text-xs font-normal text-muted-foreground">
                           /10
                         </span>
                       )}
@@ -423,12 +414,12 @@ export function EnduranceEditorialShowcase({
 
                 {/* 2 Sub-tarjetas */}
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-xl border border-white/5 bg-[#181c24]/70 p-3.5 space-y-1">
-                    <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#8f96a3]">
-                      <Gauge className="size-3 text-[#c7b59d]" />
+                  <div className="space-y-1 border-l-2 border-champagne/40 py-0.5 pl-3.5">
+                    <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
+                      <Gauge className="size-3 text-champagne" />
                       CONSOLA EVOLUTION PRO (RPM / CAL)
                     </div>
-                    <p className="font-display text-sm font-semibold text-[#e6e7ee] tabular-nums">
+                    <p className="font-display text-sm font-semibold text-foreground tabular-nums">
                       {avgBikeCadence !== null
                         ? `${avgBikeCadence} rpm${
                             latestBikeResistance
@@ -439,39 +430,39 @@ export function EnduranceEditorialShowcase({
                           ? `Resistencia: ${latestBikeResistance}`
                           : "—"}
                     </p>
-                    <p className="text-[11px] text-[#8f96a3]">
+                    <p className="text-[11px] text-muted-foreground">
                       {avgBikeCalories !== null
                         ? `Gasto medio registrado: ${avgBikeCalories} kcal`
                         : "Sin registros de cadencia o calorías aún"}
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-white/5 bg-[#181c24]/70 p-3.5 space-y-1">
-                    <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#8f96a3]">
-                      <Wind className="size-3 text-[#7fa088]" />
+                  <div className="space-y-1 border-l-2 border-champagne/40 py-0.5 pl-3.5">
+                    <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
+                      <Wind className="size-3 text-moss" />
                       EFICIENCIA AERÓBICA (RPE)
                     </div>
-                    <p className="font-display text-sm font-semibold text-[#e6e7ee]">
+                    <p className="font-display text-sm font-semibold text-foreground">
                       {avgBikeRpe !== null
                         ? `RPE medio real: ${avgBikeRpe}/10`
                         : bikeZone.rpe
                           ? `Zona configurada: RPE ${bikeZone.rpe}`
                           : "—"}
                     </p>
-                    <p className="text-[11px] text-[#8f96a3]">
+                    <p className="text-[11px] text-muted-foreground">
                       Basado en tiempo, distancia, RPM y resistencia percibida
                     </p>
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-3 border-t border-white/5 text-xs">
-                <span className="font-mono text-[#8f96a3]">
+              <div className="flex items-center justify-between pt-3 border-t border-border text-xs">
+                <span className="font-mono text-muted-foreground">
                   • {bikeActs.length} sesiones registradas en historial
                 </span>
                 <Link
                   href="/zones"
-                  className="font-medium text-[#c7b59d] hover:underline"
+                  className="font-medium text-champagne hover:underline"
                 >
                   Ver zonas de ciclismo →
                 </Link>
@@ -482,56 +473,56 @@ export function EnduranceEditorialShowcase({
 
         {/* 2. CARRERA */}
         {(filter === "all" || filter === "run") && (
-          <article className="grid overflow-hidden rounded-2xl border border-white/5 bg-[#13161d] lg:grid-cols-12">
+          <article className="grid overflow-hidden rounded-2xl border border-border bg-card lg:grid-cols-12">
             {/* Panel izquierdo */}
-            <div className="lg:col-span-6 p-6 sm:p-8 flex flex-col justify-between space-y-5 order-2 lg:order-1">
+            <div className="lg:col-span-6 p-5 sm:p-8 flex flex-col justify-between space-y-5 order-2 lg:order-1">
               <div className="space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#e6e7ee]">
+                    <h2 className="font-display text-xl sm:text-2xl font-semibold text-foreground">
                       Carrera · Base Aeróbica Z2 &amp; Umbral
                     </h2>
-                    <p className="mt-1 text-xs text-[#8f96a3]">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       Adaptación térmica Cartagena (30°C / 82% HR)
                     </p>
                   </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#181c24] px-2.5 py-1 font-mono text-[10px] font-medium text-[#c7b59d] tabular-nums">
-                    <span className="size-1.5 rounded-full bg-[#c7b59d]" />
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted px-2.5 py-1 font-mono text-[11px] font-medium text-champagne tabular-nums">
+                    <span className="size-1.5 rounded-full bg-champagne" />
                     {weekRunKm.toFixed(2)} km esta semana
                   </span>
                 </div>
 
                 {/* 3 KPIs */}
                 <div className="grid grid-cols-3 gap-2.5">
-                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3.5">
-                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                  <div className="rounded-xl bg-muted/60 p-3">
+                    <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
                       DISTANCIA OBJ.
                     </p>
-                    <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
+                    <p className="mt-1.5 font-display text-lg sm:text-xl font-semibold text-foreground tabular-nums">
                       {runTargetDist}{" "}
-                      <span className="text-xs font-normal text-[#8f96a3]">
+                      <span className="text-xs font-normal text-muted-foreground">
                         km
                       </span>
                     </p>
                   </div>
-                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3.5">
-                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                  <div className="rounded-xl bg-muted/60 p-3">
+                    <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
                       RITMO PROMEDIO
                     </p>
-                    <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
+                    <p className="mt-1.5 font-display text-lg sm:text-xl font-semibold text-foreground tabular-nums">
                       {formatPace(avgRunPaceSec) ?? runZone.metric ?? "—"}{" "}
-                      <span className="text-xs font-normal text-[#8f96a3]">
+                      <span className="text-xs font-normal text-muted-foreground">
                         /km
                       </span>
                     </p>
                   </div>
-                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3.5">
-                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                  <div className="rounded-xl bg-muted/60 p-3">
+                    <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
                       FC MEDIA
                     </p>
-                    <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
+                    <p className="mt-1.5 font-display text-lg sm:text-xl font-semibold text-foreground tabular-nums">
                       {avgRunHr ?? runZone.hr ?? "—"}{" "}
-                      <span className="text-xs font-normal text-[#8f96a3]">
+                      <span className="text-xs font-normal text-muted-foreground">
                         bpm
                       </span>
                     </p>
@@ -540,45 +531,45 @@ export function EnduranceEditorialShowcase({
 
                 {/* 2 Sub-tarjetas */}
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-xl border border-white/5 bg-[#181c24]/70 p-3.5 space-y-1">
-                    <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#8f96a3]">
-                      <Footprints className="size-3 text-[#7fa088]" />
+                  <div className="space-y-1 border-l-2 border-champagne/40 py-0.5 pl-3.5">
+                    <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
+                      <Footprints className="size-3 text-moss" />
                       CADENCIA DE ZANCADA
                     </div>
-                    <p className="font-display text-sm font-semibold text-[#e6e7ee] tabular-nums">
+                    <p className="font-display text-sm font-semibold text-foreground tabular-nums">
                       {avgRunCadence !== null ? `${avgRunCadence} spm` : "—"}
                     </p>
-                    <p className="text-[11px] text-[#8f96a3]">
+                    <p className="text-[11px] text-muted-foreground">
                       {avgRunCadence !== null
                         ? "Promedio real registrado en carrera"
                         : "Sin cadencia registrada aún"}
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-white/5 bg-[#181c24]/70 p-3.5 space-y-1">
-                    <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#8f96a3]">
-                      <Activity className="size-3 text-[#c7b59d]" />
+                  <div className="space-y-1 border-l-2 border-champagne/40 py-0.5 pl-3.5">
+                    <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
+                      <Activity className="size-3 text-champagne" />
                       ECONOMÍA DE CARRERA
                     </div>
-                    <p className="font-display text-sm font-semibold text-[#e6e7ee]">
+                    <p className="font-display text-sm font-semibold text-foreground">
                       {runZone.rpe
                         ? `Zona configurada: RPE ${runZone.rpe}`
                         : "Transición T2 & Control de Impacto"}
                     </p>
-                    <p className="text-[11px] text-[#8f96a3]">
+                    <p className="text-[11px] text-muted-foreground">
                       Protección de tobillo y reactividad en asfalto
                     </p>
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-3 border-t border-white/5 text-xs">
-                <span className="font-mono text-[#8f96a3]">
+              <div className="flex items-center justify-between pt-3 border-t border-border text-xs">
+                <span className="font-mono text-muted-foreground">
                   • {runActs.length} sesiones registradas en historial
                 </span>
                 <Link
                   href="/wellness"
-                  className="font-medium text-[#c7b59d] hover:underline"
+                  className="font-medium text-champagne hover:underline"
                 >
                   Revisar semáforo de tobillo →
                 </Link>
@@ -586,102 +577,74 @@ export function EnduranceEditorialShowcase({
             </div>
 
             {/* Fotografía derecha */}
-            <div className="relative min-h-[240px] lg:min-h-[340px] lg:col-span-6 overflow-hidden order-1 lg:order-2">
-              <Image
-                src="/images/disciplines/running-night.jpg"
-                alt="Carrera nocturna 5150"
-                fill
-                sizes="(min-width: 1024px) 50vw, 100vw"
-                className="object-cover object-center"
-              />
-              <div className="absolute inset-0 bg-gradient-to-l from-[#0c0e13]/30 via-transparent to-[#13161d]" />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#13161d] via-transparent to-transparent lg:hidden" />
-
-              <span className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#090b0f]/80 backdrop-blur-md px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#e6e7ee]">
-                <Footprints className="size-3 text-[#7fa088]" />
-                SEGMENTO 03
-              </span>
-            </div>
+            <DisciplinePhoto
+              discipline="run"
+              label="Segmento 03 · Carrera"
+              className={cn(PHOTO_CLASS, "order-1 lg:order-2")}
+            />
           </article>
         )}
 
         {/* 3. NATACIÓN */}
         {(filter === "all" || filter === "swim") && (
-          <article className="grid overflow-hidden rounded-2xl border border-white/5 bg-[#13161d] lg:grid-cols-12">
+          <article className="grid overflow-hidden rounded-2xl border border-border bg-card lg:grid-cols-12">
             {/* Fotografía izquierda */}
-            <div className="relative min-h-[240px] lg:min-h-[340px] lg:col-span-6 overflow-hidden">
-              <Image
-                src="/images/disciplines/swimming-pool.jpg"
-                alt="Natación en piscina olímpica"
-                fill
-                sizes="(min-width: 1024px) 50vw, 100vw"
-                className="object-cover object-center"
-              />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#0c0e13]/30 via-transparent to-[#13161d]" />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#13161d] via-transparent to-transparent lg:hidden" />
-
-              <span className="absolute top-4 left-4 inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#090b0f]/80 backdrop-blur-md px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#e6e7ee]">
-                <Waves className="size-3 text-[#8fa3c0]" />
-                SEGMENTO 01
-              </span>
-
-              <span className="absolute bottom-4 left-4 inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#090b0f]/85 backdrop-blur-md px-2.5 py-1 font-mono text-[10px] font-medium text-[#e6e7ee]">
-                {swimActs.length > 0
-                  ? `${swimActs.length} sesiones reg.`
-                  : "Fase Previa Activa"}
-              </span>
-            </div>
+            <DisciplinePhoto
+              discipline="swim"
+              label="Segmento 01 · Natación"
+              className={PHOTO_CLASS}
+            />
 
             {/* Panel derecho */}
-            <div className="lg:col-span-6 p-6 sm:p-8 flex flex-col justify-between space-y-5">
+            <div className="lg:col-span-6 p-5 sm:p-8 flex flex-col justify-between space-y-5">
               <div className="space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#e6e7ee]">
+                    <h2 className="font-display text-xl sm:text-2xl font-semibold text-foreground">
                       Natación · Fase de Acondicionamiento Previo
                     </h2>
-                    <p className="mt-1 text-xs text-[#8f96a3]">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       Bahía de Bocagrande / Piscina Olímpica · Adaptación a
                       corrientes
                     </p>
                   </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-[#181c24] px-2.5 py-1 font-mono text-[10px] font-medium text-[#e6e7ee]">
-                    <span className="size-1.5 rounded-full bg-[#c7b59d]" />
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted px-2.5 py-1 font-mono text-[11px] font-medium text-foreground">
+                    <span className="size-1.5 rounded-full bg-champagne" />
                     Pre-activación gimnasio
                   </span>
                 </div>
 
                 {/* 3 KPIs */}
                 <div className="grid grid-cols-3 gap-2.5">
-                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3.5">
-                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                  <div className="rounded-xl bg-muted/60 p-3">
+                    <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
                       DISTANCIA OBJ.
                     </p>
-                    <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
+                    <p className="mt-1.5 font-display text-lg sm:text-xl font-semibold text-foreground tabular-nums">
                       {swimTargetDist}{" "}
-                      <span className="text-xs font-normal text-[#8f96a3]">
+                      <span className="text-xs font-normal text-muted-foreground">
                         km
                       </span>
                     </p>
                   </div>
-                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3.5">
-                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                  <div className="rounded-xl bg-muted/60 p-3">
+                    <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
                       RITMO /100M
                     </p>
-                    <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
+                    <p className="mt-1.5 font-display text-lg sm:text-xl font-semibold text-foreground tabular-nums">
                       {formatPace(avgSwimPaceSec) ?? swimZone.metric ?? "—"}{" "}
-                      <span className="text-xs font-normal text-[#8f96a3]">
+                      <span className="text-xs font-normal text-muted-foreground">
                         /100m
                       </span>
                     </p>
                   </div>
-                  <div className="rounded-xl border border-white/5 bg-[#181c24] p-3.5">
-                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8f96a3]">
+                  <div className="rounded-xl bg-muted/60 p-3">
+                    <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
                       FREC. BRAZADA
                     </p>
-                    <p className="mt-1.5 font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
+                    <p className="mt-1.5 font-display text-lg sm:text-xl font-semibold text-foreground tabular-nums">
                       {avgSwimCadence ?? "—"}{" "}
-                      <span className="text-xs font-normal text-[#8f96a3]">
+                      <span className="text-xs font-normal text-muted-foreground">
                         cpm
                       </span>
                     </p>
@@ -689,30 +652,30 @@ export function EnduranceEditorialShowcase({
                 </div>
 
                 {/* Tarjeta interna de transferencia biomecánica & prehab escapular */}
-                <div className="rounded-xl border border-white/5 bg-[#181c24]/70 p-4 space-y-1.5">
-                  <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#c7b59d]">
+                <div className="space-y-1.5 border-l-2 border-champagne/40 py-0.5 pl-4">
+                  <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-champagne">
                     TRANSFERENCIA BIOMECÁNICA &amp; PREHAB ESCAPULAR
                   </p>
-                  <p className="text-xs leading-relaxed text-[#8f96a3]">
+                  <p className="text-xs leading-relaxed text-muted-foreground">
                     Transferencia de fuerza del bloque superior hacia la fase de
                     agarre y tracción subacuática. Enfoque en rotadores externos
                     y estabilidad del serrato anterior.
                   </p>
                 </div>
 
-                <div className="flex items-center justify-between rounded-xl border border-white/5 bg-[#181c24] px-4 py-3 text-xs">
-                  <div className="flex items-center gap-2 text-[#e6e7ee]">
-                    <Calendar className="size-4 text-[#c7b59d]" />
+                <div className="flex items-center justify-between rounded-xl border border-border bg-muted px-4 py-3 text-xs">
+                  <div className="flex items-center gap-2 text-foreground">
+                    <Calendar className="size-4 text-champagne" />
                     <span>Inicio bloque específico: Enero 2027</span>
                   </div>
-                  <span className="font-mono text-[11px] text-[#7fa088]">
+                  <span className="font-mono text-[11px] text-moss">
                     Bocagrande Open Water
                   </span>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-3 border-t border-white/5 text-xs">
-                <span className="font-mono text-[#8f96a3]">
+              <div className="flex items-center justify-between pt-3 border-t border-border text-xs">
+                <span className="font-mono text-muted-foreground">
                   •{" "}
                   {swimZone.calibrationTest
                     ? `Calibración: ${swimZone.calibrationTest}`
@@ -720,7 +683,7 @@ export function EnduranceEditorialShowcase({
                 </span>
                 <Link
                   href="/zones"
-                  className="font-medium text-[#c7b59d] hover:underline"
+                  className="font-medium text-champagne hover:underline"
                 >
                   Ver zonas de natación →
                 </Link>
@@ -731,16 +694,16 @@ export function EnduranceEditorialShowcase({
       </div>
 
       {/* Módulo inferior: Planificación Macrociclo — Distribución de Volumen Semanal & Dinámica TSB */}
-      <section className="rounded-2xl border border-white/5 bg-[#13161d] p-6 sm:p-8 space-y-6">
+      <section className="rounded-2xl border border-border bg-card p-6 sm:p-8 space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
-            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[#8f96a3]">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
               PLANIFICACIÓN MACROCICLO
             </p>
-            <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#e6e7ee]">
+            <h2 className="font-display text-xl sm:text-2xl font-semibold text-foreground">
               Distribución de Volumen Semanal &amp; Dinámica TSB
             </h2>
-            <p className="text-xs text-[#8f96a3]">
+            <p className="text-xs text-muted-foreground">
               Relación de carga fisiológica, volumen de absorción aeróbica y
               frescura sistémica.
             </p>
@@ -748,7 +711,7 @@ export function EnduranceEditorialShowcase({
 
           <Link
             href="/zones"
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#c7b59d] px-4 font-sans text-xs font-semibold text-[#0c0e13] transition-colors hover:bg-[#d6c6b0]"
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 font-sans text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
           >
             <SlidersHorizontal className="size-3.5" />
             <span>Configurar Zonas de Potencia y Ritmo</span>
@@ -757,30 +720,30 @@ export function EnduranceEditorialShowcase({
 
         <div className="grid gap-5 lg:grid-cols-12">
           {/* Ratio de volumen aeróbico */}
-          <div className="lg:col-span-7 rounded-xl border border-white/5 bg-[#181c24] p-5 flex flex-col justify-between space-y-5">
+          <div className="lg:col-span-7 rounded-xl bg-muted/60 p-5 flex flex-col justify-between space-y-5">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8f96a3]">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                 RATIO DE VOLUMEN AERÓBICO
               </span>
-              <span className="font-mono font-semibold text-[#e6e7ee] tabular-nums">
+              <span className="font-mono font-semibold text-foreground tabular-nums">
                 {volumeDistribution.totalHoursLabel} registradas
               </span>
             </div>
 
             {/* Barra horizontal segmentada */}
-            <div className="flex h-3.5 w-full overflow-hidden rounded-full bg-white/5 gap-0.5">
+            <div className="flex h-3.5 w-full overflow-hidden rounded-full bg-foreground/5 gap-0.5">
               <div
-                className="h-full bg-[#c7b59d] transition-all duration-500"
+                className="h-full bg-champagne transition-all duration-500"
                 style={{ width: `${volumeDistribution.bikePct}%` }}
                 title={`Ciclismo ${volumeDistribution.bikePct}%`}
               />
               <div
-                className="h-full bg-[#7fa088] transition-all duration-500"
+                className="h-full bg-moss transition-all duration-500"
                 style={{ width: `${volumeDistribution.runPct}%` }}
                 title={`Carrera ${volumeDistribution.runPct}%`}
               />
               <div
-                className="h-full bg-[#e6c7b2] transition-all duration-500"
+                className="h-full bg-slate-tone transition-all duration-500"
                 style={{ width: `${volumeDistribution.swimPct}%` }}
                 title={`Natación / Prehab ${volumeDistribution.swimPct}%`}
               />
@@ -788,40 +751,40 @@ export function EnduranceEditorialShowcase({
 
             <div className="grid grid-cols-3 gap-3 pt-1">
               <div className="space-y-1">
-                <div className="flex items-center gap-1.5 text-xs text-[#8f96a3]">
-                  <span className="size-2 rounded-full bg-[#c7b59d]" />
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span className="size-2 rounded-full bg-champagne" />
                   <span>Ciclismo</span>
                 </div>
-                <p className="font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
+                <p className="font-display text-xl font-semibold text-foreground tabular-nums">
                   {volumeDistribution.bikePct}%
                 </p>
-                <p className="font-mono text-[11px] text-[#8f96a3]">
+                <p className="font-mono text-[11px] text-muted-foreground">
                   {volumeDistribution.bikeHoursLabel} · Estática &amp; Ruta
                 </p>
               </div>
 
               <div className="space-y-1">
-                <div className="flex items-center gap-1.5 text-xs text-[#8f96a3]">
-                  <span className="size-2 rounded-full bg-[#7fa088]" />
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span className="size-2 rounded-full bg-moss" />
                   <span>Carrera</span>
                 </div>
-                <p className="font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
+                <p className="font-display text-xl font-semibold text-foreground tabular-nums">
                   {volumeDistribution.runPct}%
                 </p>
-                <p className="font-mono text-[11px] text-[#8f96a3]">
+                <p className="font-mono text-[11px] text-muted-foreground">
                   {volumeDistribution.runHoursLabel} · Pista &amp; Asfalto
                 </p>
               </div>
 
               <div className="space-y-1">
-                <div className="flex items-center gap-1.5 text-xs text-[#8f96a3]">
-                  <span className="size-2 rounded-full bg-[#e6c7b2]" />
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span className="size-2 rounded-full bg-slate-tone" />
                   <span>Natación / Prehab</span>
                 </div>
-                <p className="font-display text-xl font-semibold text-[#e6e7ee] tabular-nums">
+                <p className="font-display text-xl font-semibold text-foreground tabular-nums">
                   {volumeDistribution.swimPct}%
                 </p>
-                <p className="font-mono text-[11px] text-[#8f96a3]">
+                <p className="font-mono text-[11px] text-muted-foreground">
                   {volumeDistribution.swimHoursLabel} · Agua &amp; Escápula
                 </p>
               </div>
@@ -829,23 +792,23 @@ export function EnduranceEditorialShowcase({
           </div>
 
           {/* Tarjeta derecha: Training Stress Balance (TSB) */}
-          <div className="lg:col-span-5 rounded-xl border border-white/5 bg-[#181c24] p-5 flex flex-col justify-between space-y-4">
+          <div className="lg:col-span-5 rounded-xl bg-muted/60 p-5 flex flex-col justify-between space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8f96a3]">
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                   TRAINING STRESS BALANCE (TSB)
                 </p>
-                <p className="mt-1 font-display text-2xl font-semibold text-[#e6e7ee] tabular-nums">
+                <p className="mt-1 font-display text-2xl font-semibold text-foreground tabular-nums">
                   {tsbFormatted ?? "—"}{" "}
-                  <span className="text-sm font-normal text-[#8f96a3]">pts</span>
+                  <span className="text-sm font-normal text-muted-foreground">pts</span>
                 </p>
               </div>
               <span
                 className={cn(
-                  "rounded-md border px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em]",
+                  "rounded-md border px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.12em]",
                   hasTsb
-                    ? "border-[#7fa088]/25 bg-[#7fa088]/10 text-[#7fa088]"
-                    : "border-white/10 bg-[#13161d] text-[#8f96a3]"
+                    ? "border-moss/25 bg-moss/10 text-moss"
+                    : "border-border bg-card text-muted-foreground"
                 )}
               >
                 {hasTsb ? "ASIMILACIÓN CONTROLADA" : "SIN CARGA REGISTRADA"}
@@ -870,11 +833,11 @@ export function EnduranceEditorialShowcase({
                     />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: "#0c0e13",
-                        borderColor: "rgba(255,255,255,0.08)",
+                        backgroundColor: "var(--popover)",
+                        borderColor: "var(--border)",
                         borderRadius: "0.75rem",
                         fontSize: "12px",
-                        color: "#e6e7ee",
+                        color: "var(--popover-foreground)",
                       }}
                     />
                     <Area
@@ -887,13 +850,13 @@ export function EnduranceEditorialShowcase({
                   </AreaChart>
                 </ResponsiveContainer>
               ) : (
-                <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-white/10 text-xs text-[#8f96a3]">
+                <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-border text-xs text-muted-foreground">
                   Registra actividades con RPE para calcular tu curva TSB.
                 </div>
               )}
             </div>
 
-            <p className="text-[11px] leading-relaxed text-[#8f96a3]">
+            <p className="text-[11px] leading-relaxed text-muted-foreground">
               Capacidad neuromuscular preservada para sostener la progresión de
               volumen sin sobrecarga del tracto iliotibial ni tobillo.
             </p>

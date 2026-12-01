@@ -36,12 +36,12 @@ export function Header({
   return (
     <>
       {/* Barra superior en escritorio */}
-      <header className="hidden md:flex sticky top-0 z-20 md:pl-64 h-14 border-b border-white/5 bg-[#0c0e13]/85 backdrop-blur-xl">
+      <header className="hidden md:flex sticky top-0 z-20 md:pl-64 h-14 border-b border-border bg-background/85 backdrop-blur-xl">
         <div className="mx-auto flex w-full max-w-[1360px] items-center justify-between px-6 lg:px-10">
           {/* Izquierda: Fecha actual + Estado de recuperación */}
           <div className="flex items-center gap-4 text-xs">
-            <span className="font-medium text-[#8f96a3]">{todayLongLabel}</span>
-            <span className="h-3.5 w-px bg-white/10" aria-hidden="true" />
+            <span className="font-medium text-muted-foreground">{todayLongLabel}</span>
+            <span className="h-3.5 w-px bg-foreground/10" aria-hidden="true" />
             <Link
               href="/wellness"
               className="inline-flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.12em] transition-opacity hover:opacity-80"
@@ -50,19 +50,19 @@ export function Header({
                 className={cn(
                   "size-1.5 rounded-full",
                   !hasRecoveryScore
-                    ? "bg-[#8f96a3]"
+                    ? "bg-muted-foreground"
                     : recoveryOptimal
-                      ? "bg-[#7fa088] shadow-[0_0_8px_rgba(127,160,136,0.8)]"
-                      : "bg-[#c7b59d]"
+                      ? "bg-moss shadow-[0_0_8px_rgba(127,160,136,0.8)]"
+                      : "bg-champagne"
                 )}
               />
               <span
                 className={cn(
                   !hasRecoveryScore
-                    ? "text-[#8f96a3]"
+                    ? "text-muted-foreground"
                     : recoveryOptimal
-                      ? "text-[#7fa088]"
-                      : "text-[#c7b59d]"
+                      ? "text-moss"
+                      : "text-champagne"
                 )}
               >
                 {hasRecoveryScore
@@ -75,16 +75,16 @@ export function Header({
           {/* Derecha: Barra de carga semanal Champagne + acciones */}
           <div className="flex items-center gap-5">
             <div className="flex items-center gap-3">
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8f96a3]">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                 CARGA SEMANAL
               </span>
-              <div className="h-1.5 w-28 overflow-hidden rounded-full bg-white/10">
+              <div className="h-1.5 w-28 overflow-hidden rounded-full bg-foreground/10">
                 <div
-                  className="h-full rounded-full bg-[#c7b59d] transition-all duration-500"
+                  className="h-full rounded-full bg-champagne transition-all duration-500"
                   style={{ width: `${clampedLoad}%` }}
                 />
               </div>
-              <span className="font-mono text-xs font-semibold tabular-nums text-[#e6e7ee]">
+              <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
                 {clampedLoad}%
               </span>
             </div>
@@ -94,14 +94,14 @@ export function Header({
                 href="/report"
                 aria-label="Reporte e insights"
                 title="Reporte semanal"
-                className="flex size-8 items-center justify-center rounded-full border border-white/5 bg-[#13161d] text-[#8f96a3] transition-colors hover:border-white/15 hover:text-[#e6e7ee]"
+                className="flex size-8 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:border-foreground/20 hover:text-foreground"
               >
                 <Bell className="size-3.5" />
               </Link>
               <Link
                 href="/zones"
                 title={athleteName}
-                className="flex size-8 items-center justify-center rounded-full bg-[#c7b59d] text-[#0c0e13] font-display text-[11px] font-bold tracking-tight transition-transform hover:scale-105"
+                className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground font-display text-[11px] font-bold tracking-tight transition-transform hover:scale-105"
               >
                 {initials}
               </Link>
@@ -111,28 +111,28 @@ export function Header({
       </header>
 
       {/* Header compacto superior en móvil */}
-      <header className="sticky top-0 z-30 border-b border-white/5 bg-[#090b0f]/90 backdrop-blur-xl pt-[env(safe-area-inset-top)] md:hidden">
+      <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur-xl pt-[env(safe-area-inset-top)] md:hidden">
         <div className="flex h-14 items-center justify-between px-4">
           <div className="flex items-center gap-2.5">
-            <span className="size-2 rounded-full bg-[#c7b59d]" />
+            <span className="size-2 rounded-full bg-champagne" />
             <div className="flex flex-col">
-              <span className="font-display text-xs font-semibold tracking-[0.14em] uppercase text-[#e6e7ee] leading-none">
+              <span className="font-display text-xs font-semibold tracking-[0.14em] uppercase text-foreground leading-none">
                 5150 TRACKER
               </span>
               <span
                 className={cn(
-                  "mt-1 inline-flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.14em]",
+                  "mt-1 inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.14em]",
                   hasRecoveryScore && recoveryOptimal
-                    ? "text-[#7fa088]"
-                    : "text-[#8f96a3]"
+                    ? "text-moss"
+                    : "text-muted-foreground"
                 )}
               >
                 <span
                   className={cn(
                     "size-1.5 rounded-full",
                     hasRecoveryScore && recoveryOptimal
-                      ? "bg-[#7fa088]"
-                      : "bg-[#8f96a3]"
+                      ? "bg-moss"
+                      : "bg-muted-foreground"
                   )}
                 />
                 {hasRecoveryScore
@@ -150,7 +150,7 @@ export function Header({
               className={buttonVariants({
                 variant: "ghost",
                 size: "icon",
-                className: "text-[#8f96a3] hover:text-[#e6e7ee]",
+                className: "text-muted-foreground hover:text-foreground",
               })}
             >
               <Gauge className="size-4" />
@@ -162,7 +162,7 @@ export function Header({
               className={buttonVariants({
                 variant: "ghost",
                 size: "icon",
-                className: "text-[#8f96a3] hover:text-[#e6e7ee]",
+                className: "text-muted-foreground hover:text-foreground",
               })}
             >
               <Plug className="size-4" />

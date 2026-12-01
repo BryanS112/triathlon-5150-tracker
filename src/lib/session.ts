@@ -132,12 +132,11 @@ export async function ensureMinimumProfile(user: SessionUser): Promise<void> {
   `;
 }
 
-/**
- * Resuelve automáticamente el atleta único (compatible tanto con PostgreSQL local
- * con public.users como con Supabase donde solo existe public.profiles),
- * priorizando el perfil que ya contiene sesiones/entrenamientos reales.
- */
-export async function getAuthenticatedUser(): Promise<SessionUser | null> {
+const ATHLETE_CACHE_TTL_MS = 5 * 60 * 1000;
+let cachedAthlete: { user: SessionUser; expiresAt: number } | null = null;
+let inflightResolve: Promise<SessionUser | null> | null = null;
+
+async function resolveAuthenticatedUserUncached(): Promise<SessionUser | null> {
   const existingProfile = await sql<{ id: string }[]>`
     select
       p.id,
@@ -185,4 +184,31 @@ export async function getAuthenticatedUser(): Promise<SessionUser | null> {
   };
   await ensureMinimumProfile(defaultUser);
   return defaultUser;
+}
+
+/**
+ * Resuelve automáticamente el atleta único (compatible con PostgreSQL local y Supabase),
+ * deduplicando llamadas concurrentes y cacheando el perfil resuelto para no saturar
+ * el pool de conexiones de Supabase durante el prefetch paralelo de rutas.
+ */
+export async function getAuthenticatedUser(): Promise<SessionUser | null> {
+  const now = Date.now();
+  if (cachedAthlete && cachedAthlete.expiresAt > now) {
+    return cachedAthlete.user;
+  }
+
+  if (!inflightResolve) {
+    inflightResolve = resolveAuthenticatedUserUncached()
+      .then((user) => {
+        if (user) {
+          cachedAthlete = { user, expiresAt: Date.now() + ATHLETE_CACHE_TTL_MS };
+        }
+        return user;
+      })
+      .finally(() => {
+        inflightResolve = null;
+      });
+  }
+
+  return inflightResolve;
 }

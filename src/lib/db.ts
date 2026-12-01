@@ -64,9 +64,10 @@ function createSqlClient() {
     database: params.database,
     ssl: remote ? "require" : false,
     prepare: isPooler ? false : true,
-    max: 10,
-    idle_timeout: 20,
-    connect_timeout: 10,
+    max: remote ? 3 : 10,
+    idle_timeout: remote ? 10 : 20,
+    max_lifetime: 300,
+    connect_timeout: 8,
     types: {
       // OID 1082 = DATE -> mantener siempre como string "YYYY-MM-DD"
       date: {

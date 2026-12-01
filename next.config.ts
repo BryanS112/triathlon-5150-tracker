@@ -14,7 +14,14 @@ function getLocalNetworkHosts(): string[] {
     }
   }
 
-  for (const rawUrl of [process.env.NEXT_PUBLIC_APP_URL, process.env.APP_URL]) {
+  for (const rawUrl of [
+    process.env.NEXT_PUBLIC_APP_URL,
+    process.env.APP_URL,
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : undefined,
+  ]) {
     if (!rawUrl) continue;
     try {
       const parsed = new URL(rawUrl);
@@ -53,6 +60,7 @@ const serverActionAllowedOrigins = Array.from(
     "*.local:3000",
     "*.ts.net",
     "*.ts.net:3000",
+    "*.vercel.app",
   ])
 );
 

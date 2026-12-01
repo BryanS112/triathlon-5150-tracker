@@ -89,15 +89,22 @@ const DEFAULT_HEIGHT_CM = 170;
 const DEFAULT_WEIGHT_KG = 68;
 
 /**
- * Garantiza que el usuario exista en public.users y public.profiles
- * preservando sus datos previos si ya existen.
+ * Garantiza que el usuario exista en public.users (si la tabla existe, ej. PostgreSQL local)
+ * y en public.profiles, preservando sus datos previos si ya existen.
  */
 export async function ensureMinimumProfile(user: SessionUser): Promise<void> {
-  await sql`
-    insert into public.users (id, email, password_hash)
-    values (${user.id}, ${user.email}, 'single-athlete-local')
-    on conflict (id) do nothing
+  const [{ has_users }] = await sql<{ has_users: boolean }[]>`
+    select (to_regclass('public.users') is not null) as has_users
   `;
+
+  if (has_users) {
+    await sql`
+      insert into public.users (id, email, password_hash)
+      values (${user.id}, ${user.email}, 'single-athlete-local')
+      on conflict (id) do nothing
+    `;
+  }
+
   await sql`
     insert into public.profiles (
       id,
@@ -126,24 +133,50 @@ export async function ensureMinimumProfile(user: SessionUser): Promise<void> {
 }
 
 /**
- * Resuelve automáticamente el atleta único local en PostgreSQL (single-athlete)
- * sin requerir cookies ni AUTH_SECRET:
- * - Si ya existe un usuario/perfil en public.users / public.profiles, lo reutiliza
- *   conservando todos sus datos previos.
- * - Si la base está vacía, crea el registro de Brayan Sandoval con sus datos base.
+ * Resuelve automáticamente el atleta único (compatible tanto con PostgreSQL local
+ * con public.users como con Supabase donde solo existe public.profiles),
+ * priorizando el perfil que ya contiene sesiones/entrenamientos reales.
  */
 export async function getAuthenticatedUser(): Promise<SessionUser | null> {
-  const existing = await sql<SessionUser[]>`
-    select u.id, u.email
-    from public.users u
-    left join public.profiles p on p.id = u.id
-    order by (p.id is not null) desc, u.created_at asc
+  const existingProfile = await sql<{ id: string }[]>`
+    select
+      p.id,
+      (
+        coalesce((select count(*)::int from public.planned_sessions s where s.user_id = p.id), 0) +
+        coalesce((select count(*)::int from public.completed_activities a where a.user_id = p.id), 0)
+      ) as total_records
+    from public.profiles p
+    order by
+      total_records desc,
+      (coalesce(p.full_name, '') ilike '%Brayan%') desc,
+      p.created_at asc
     limit 1
   `;
 
-  if (existing[0]) {
-    await ensureMinimumProfile(existing[0]);
-    return existing[0];
+  if (existingProfile[0]) {
+    const resolved: SessionUser = {
+      id: existingProfile[0].id,
+      email: DEFAULT_ATHLETE_EMAIL,
+    };
+    await ensureMinimumProfile(resolved);
+    return resolved;
+  }
+
+  const [{ has_users }] = await sql<{ has_users: boolean }[]>`
+    select (to_regclass('public.users') is not null) as has_users
+  `;
+
+  if (has_users) {
+    const existingUser = await sql<SessionUser[]>`
+      select id, email
+      from public.users
+      order by created_at asc
+      limit 1
+    `;
+    if (existingUser[0]) {
+      await ensureMinimumProfile(existingUser[0]);
+      return existingUser[0];
+    }
   }
 
   const defaultUser: SessionUser = {
@@ -151,13 +184,5 @@ export async function getAuthenticatedUser(): Promise<SessionUser | null> {
     email: DEFAULT_ATHLETE_EMAIL,
   };
   await ensureMinimumProfile(defaultUser);
-
-  const created = await sql<SessionUser[]>`
-    select id, email
-    from public.users
-    order by created_at asc
-    limit 1
-  `;
-
-  return created[0] ?? defaultUser;
+  return defaultUser;
 }

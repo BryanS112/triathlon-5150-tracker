@@ -44,14 +44,16 @@ export function Sidebar({
       <Link
         key={item.href}
         href={item.href}
+        aria-current={isActive ? "page" : undefined}
         className={cn(
-          "group flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition-all",
+          "group flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           isActive
-            ? "bg-muted text-foreground ring-1 ring-inset ring-border shadow-sm"
-            : "text-muted-foreground hover:bg-white/[0.04] hover:text-foreground"
+            ? "bg-muted text-foreground ring-1 ring-inset ring-border"
+            : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
         )}
       >
         <Icon
+          aria-hidden="true"
           className={cn(
             "size-4 shrink-0 transition-colors",
             isActive
@@ -68,8 +70,11 @@ export function Sidebar({
     <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 border-r border-border bg-background z-30">
       {/* Header / Brand */}
       <div className="px-5 pt-6 pb-4 space-y-3 border-b border-border">
-        <Link href="/" className="flex items-center gap-2.5 group">
-          <span className="size-2 rounded-full bg-champagne shadow-[0_0_8px_rgba(199,181,157,0.65)]" />
+        <Link
+          href="/"
+          className="flex items-center gap-2.5 group rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="size-2 rounded-full bg-champagne" aria-hidden="true" />
           <span className="font-display text-sm font-semibold tracking-[0.14em] uppercase text-foreground group-hover:text-champagne transition-colors">
             5150 TRACKER
           </span>
@@ -116,7 +121,7 @@ export function Sidebar({
         <div className="flex items-center gap-1">
           <ThemeToggle
             showLabel
-            className="flex-1 justify-start gap-2.5 px-2.5 h-8 text-xs text-muted-foreground hover:text-foreground hover:bg-white/[0.04]"
+            className="flex-1 justify-start gap-2.5 px-2.5 h-9 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/70"
           />
         </div>
       </div>

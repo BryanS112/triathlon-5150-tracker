@@ -44,15 +44,16 @@ export function Header({
             <span className="h-3.5 w-px bg-foreground/10" aria-hidden="true" />
             <Link
               href="/wellness"
-              className="inline-flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.12em] transition-opacity hover:opacity-80"
+              className="inline-flex items-center gap-2 rounded-md px-1 py-0.5 font-mono text-[11px] font-medium uppercase tracking-[0.12em] transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span
+                aria-hidden="true"
                 className={cn(
                   "size-1.5 rounded-full",
                   !hasRecoveryScore
                     ? "bg-muted-foreground"
                     : recoveryOptimal
-                      ? "bg-moss shadow-[0_0_8px_rgba(127,160,136,0.8)]"
+                      ? "bg-moss"
                       : "bg-champagne"
                 )}
               />
@@ -80,7 +81,7 @@ export function Header({
               </span>
               <div className="h-1.5 w-28 overflow-hidden rounded-full bg-foreground/10">
                 <div
-                  className="h-full rounded-full bg-champagne transition-all duration-500"
+                  className="h-full rounded-full bg-champagne transition-[width] duration-500"
                   style={{ width: `${clampedLoad}%` }}
                 />
               </div>
@@ -94,14 +95,15 @@ export function Header({
                 href="/report"
                 aria-label="Reporte e insights"
                 title="Reporte semanal"
-                className="flex size-8 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:border-foreground/20 hover:text-foreground"
+                className="flex size-8 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:border-foreground/20 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <Bell className="size-3.5" />
+                <Bell className="size-3.5" aria-hidden="true" />
               </Link>
               <Link
                 href="/zones"
                 title={athleteName}
-                className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground font-display text-[11px] font-bold tracking-tight transition-transform hover:scale-105"
+                aria-label={`Perfil de ${athleteName}`}
+                className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground font-display text-[11px] font-bold tracking-tight transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {initials}
               </Link>

@@ -182,7 +182,7 @@ export function SessionModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4 overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-labelledby="session-modal-title"
@@ -192,7 +192,7 @@ export function SessionModal({
         }
       }}
     >
-      <div className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-xl border border-border bg-card text-card-foreground">
+      <div className="w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl sm:rounded-xl border border-border bg-card text-card-foreground">
         {/* Cabecera del Modal */}
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-card px-5 py-4">
           <div>
@@ -246,7 +246,7 @@ export function SessionModal({
                     disabled={isSaving || isDeleting}
                     onClick={() => setDiscipline(key)}
                     className={cn(
-                      "flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer",
+                      "min-h-10 flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       selected
                         ? cfg.badgeClass
                         : "border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground"

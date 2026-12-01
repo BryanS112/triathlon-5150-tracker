@@ -90,7 +90,7 @@ function ScalePicker({
         <span className="text-[11px] text-muted-foreground">{hint}</span>
       </div>
       <div
-        className="grid gap-1.5"
+        className="grid gap-1 sm:gap-1.5"
         style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
         role="group"
         aria-label={label}
@@ -107,7 +107,7 @@ function ScalePicker({
               onClick={() => onChange(n)}
               aria-pressed={selected}
               className={cn(
-                "h-11 rounded-lg border text-sm font-semibold tabular-nums transition-colors cursor-pointer",
+                "min-h-11 rounded-lg border text-xs sm:text-sm font-semibold tabular-nums transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 selected
                   ? tone < 0.34
                     ? "border-moss/40 bg-moss text-primary-foreground"
@@ -320,7 +320,7 @@ export function WellnessView({ initialLogs, initialTodayISO }: WellnessViewProps
                   disabled={isSaving}
                   onClick={() => patch({ ankle: key })}
                   className={cn(
-                    "flex items-center gap-3 rounded-xl border p-3.5 text-left transition-all cursor-pointer",
+                    "flex items-center gap-3 rounded-xl border p-3.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     selected
                       ? cfg.selectedClass
                       : "border-border bg-card hover:bg-accent/50"

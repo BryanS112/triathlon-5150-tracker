@@ -28,7 +28,7 @@ function clampBar(pct: number | null): number {
 }
 
 function pctToneClass(pct: number | null): string {
-  if (pct === null) return "text-muted-foreground border-border bg-white/[0.03]";
+  if (pct === null) return "text-muted-foreground border-border bg-muted/60";
   if (pct >= 80) return "text-moss border-moss/30 bg-moss/10";
   if (pct >= 50) return "text-champagne border-champagne/30 bg-champagne/12";
   return "text-umber border-umber/30 bg-umber/12";
@@ -114,14 +114,14 @@ function DisciplineComparisonCard({
         {/* Barra de progreso Planificado vs. Real */}
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-foreground/5">
           <div
-            className={cn("h-full rounded-full transition-all duration-500", barColor)}
+            className={cn("h-full rounded-full transition-[width] duration-500", barColor)}
             style={{ width: `${clampBar(row.compliancePct)}%` }}
           />
         </div>
 
         {/* Métricas comparadas (Real vs Planificado) */}
         <div className="grid grid-cols-2 gap-2 pt-0.5 text-xs">
-          <div className="rounded-lg border border-border bg-card/70 px-2.5 py-2">
+          <div className="rounded-lg bg-card/85 px-2.5 py-2">
             <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
               TIEMPO (REAL / PLAN)
             </p>
@@ -134,7 +134,7 @@ function DisciplineComparisonCard({
           </div>
 
           {hasDistance ? (
-            <div className="rounded-lg border border-border bg-card/70 px-2.5 py-2">
+            <div className="rounded-lg bg-card/85 px-2.5 py-2">
               <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
                 DISTANCIA (REAL / PLAN)
               </p>
@@ -146,7 +146,7 @@ function DisciplineComparisonCard({
               </p>
             </div>
           ) : (
-            <div className="rounded-lg border border-border bg-card/70 px-2.5 py-2">
+            <div className="rounded-lg bg-card/85 px-2.5 py-2">
               <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
                 CARGA sRPE (REAL / PLAN)
               </p>
@@ -245,7 +245,7 @@ export function WeekKpis({ kpis }: { kpis: WeekKpisData }) {
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-foreground/5">
             <div
               className={cn(
-                "h-full rounded-full transition-all duration-500",
+                "h-full rounded-full transition-[width] duration-500",
                 barColorClass(pva.sessionCompliancePct)
               )}
               style={{ width: `${clampBar(pva.sessionCompliancePct)}%` }}
@@ -294,7 +294,7 @@ export function WeekKpis({ kpis }: { kpis: WeekKpisData }) {
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-foreground/5">
             <div
               className={cn(
-                "h-full rounded-full transition-all duration-500",
+                "h-full rounded-full transition-[width] duration-500",
                 barColorClass(pva.durationCompliancePct)
               )}
               style={{ width: `${clampBar(pva.durationCompliancePct)}%` }}
@@ -340,7 +340,7 @@ export function WeekKpis({ kpis }: { kpis: WeekKpisData }) {
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-foreground/5">
             <div
               className={cn(
-                "h-full rounded-full transition-all duration-500",
+                "h-full rounded-full transition-[width] duration-500",
                 barColorClass(
                   pva.loadCompliancePct ?? pva.distanceCompliancePct
                 )

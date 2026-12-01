@@ -57,7 +57,7 @@ export function ZonesView({ profile, zones, recentWeights }: Props) {
         <div
           role="tablist"
           aria-label="Disciplina"
-          className="inline-flex rounded-lg border border-border bg-muted/40 p-1"
+          className="grid w-full grid-cols-3 rounded-lg border border-border bg-muted/40 p-1 sm:inline-flex sm:w-auto"
         >
           {TABS.map((t) => (
             <button
@@ -67,7 +67,7 @@ export function ZonesView({ profile, zones, recentWeights }: Props) {
               aria-selected={tab === t.key}
               onClick={() => setTab(t.key)}
               className={cn(
-                "rounded-md px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+                "min-h-10 sm:min-h-8 rounded-md px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 tab === t.key
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:text-foreground"

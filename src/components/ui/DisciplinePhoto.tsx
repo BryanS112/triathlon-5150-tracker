@@ -64,7 +64,10 @@ export function DisciplinePhoto({
 
   return (
     <figure
-      className={cn("relative overflow-hidden bg-[#0c0e13]", className)}
+      className={cn(
+        "relative overflow-hidden bg-[#0c0e13] ring-1 ring-inset ring-foreground/10",
+        className
+      )}
     >
       <Image
         src={photo.src}

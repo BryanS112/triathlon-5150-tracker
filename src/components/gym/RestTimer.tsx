@@ -115,7 +115,7 @@ export function RestTimer({
               )}
             </div>
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                 {isFinished
                   ? "¡Listo para la siguiente serie!"
                   : activeLabel
@@ -136,7 +136,7 @@ export function RestTimer({
               variant={isRunning ? "outline" : "default"}
               onClick={handleToggle}
               className={cn(
-                "h-8 px-3 text-xs",
+                "h-10 sm:h-9 px-3.5 text-xs",
                 isRunning && "border-umber/30 bg-umber/15 text-umber"
               )}
             >
@@ -157,7 +157,7 @@ export function RestTimer({
               size="icon"
               variant="outline"
               onClick={handleReset}
-              className="size-8"
+              className="size-10 sm:size-9"
               aria-label="Reiniciar temporizador"
               title="Reiniciar temporizador"
             >
@@ -174,7 +174,7 @@ export function RestTimer({
               type="button"
               onClick={() => handleSelectPreset(sec)}
               className={cn(
-                "shrink-0 rounded-md border px-2.5 py-1 text-[11px] font-mono font-medium tabular-nums transition-colors cursor-pointer",
+                "min-h-10 sm:min-h-8 shrink-0 rounded-md border px-3 py-1.5 text-xs font-mono font-medium tabular-nums transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 targetSec === sec && isRunning
                   ? "border-primary/30 bg-primary/15 text-primary"
                   : "border-border bg-background text-muted-foreground hover:bg-primary/10 hover:text-foreground"
@@ -190,7 +190,7 @@ export function RestTimer({
       <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-muted">
         <div
           className={cn(
-            "h-full transition-all duration-300",
+            "h-full transition-[width] duration-300",
             isFinished ? "bg-moss" : "bg-champagne"
           )}
           style={{ width: `${isFinished ? 100 : progressPct}%` }}

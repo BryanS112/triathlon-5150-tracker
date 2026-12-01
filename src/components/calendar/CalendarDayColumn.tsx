@@ -71,7 +71,7 @@ export function CalendarDayColumn({
                 {getWeekdayFull(day)}
               </span>
               {isToday && (
-                <Badge variant="accent" className="px-1.5 py-0 text-[10px]">
+                <Badge variant="accent" className="px-1.5 py-0 text-[11px]">
                   Hoy
                 </Badge>
               )}
@@ -90,7 +90,7 @@ export function CalendarDayColumn({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-7 px-2 text-xs text-muted-foreground hover:text-primary md:mt-3"
+            className="h-9 sm:h-8 px-2.5 text-xs text-muted-foreground hover:text-primary md:mt-3"
             onClick={() => onCreateSession(dateISO)}
           >
             <Plus className="size-3.5" />
@@ -101,12 +101,12 @@ export function CalendarDayColumn({
         {/* Lista de sesiones planificadas del día */}
         <div className="flex-1 p-3">
           {sessions.length === 0 ? (
-            <div className="flex items-center justify-between rounded-lg border border-dashed border-border/80 px-3.5 py-3 text-xs text-muted-foreground">
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-dashed border-border/80 px-3.5 py-3 text-xs text-muted-foreground">
               <span>Sin sesiones planificadas para este día.</span>
               <button
                 type="button"
                 onClick={() => onCreateSession(dateISO)}
-                className="cursor-pointer font-medium text-primary hover:underline"
+                className="shrink-0 cursor-pointer rounded-md px-2 py-1 font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 + Planificar
               </button>

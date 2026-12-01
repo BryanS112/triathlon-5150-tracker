@@ -7,6 +7,7 @@
  * El modo oscuro es el diseño canónico; el modo claro es una variante armónica.
  */
 :root {
+  color-scheme: light;
   --background: #f7f5f0;
   --foreground: #141720;
   --card: #ffffff;
@@ -37,6 +38,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: #0c0e13;
   --foreground: #e6e7ee;
   --card: #13161d;
@@ -107,6 +109,31 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans-family), system-ui, -apple-system, sans-serif;
   font-feature-settings: "cv11", "ss01";
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background-color: color-mix(in srgb, var(--primary) 26%, transparent);
+  color: var(--foreground);
+}
+
+input,
+textarea,
+select {
+  caret-color: var(--primary);
+}
+
+select {
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+button,
+a,
+[role="button"],
+[role="tab"] {
+  touch-action: manipulation;
 }
 
 h1,
@@ -114,5 +141,17 @@ h2,
 h3,
 h4 {
   font-family: var(--font-display-family), var(--font-sans-family), system-ui, sans-serif;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

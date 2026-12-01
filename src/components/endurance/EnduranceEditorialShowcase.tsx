@@ -316,7 +316,7 @@ export function EnduranceEditorialShowcase({
               type="button"
               onClick={() => handlePillClick(pill.key)}
               className={cn(
-                "min-h-10 rounded-full px-4 py-2 text-sm font-medium transition-colors border active:scale-[0.98]",
+                "min-h-10 rounded-full px-4 py-2 text-sm font-medium transition-colors border active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 active
                   ? "border-champagne/40 bg-champagne/15 text-champagne"
                   : "border-border bg-card text-muted-foreground hover:border-foreground/20 hover:text-foreground"
@@ -414,7 +414,7 @@ export function EnduranceEditorialShowcase({
 
                 {/* 2 Sub-tarjetas */}
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1 border-l-2 border-champagne/40 py-0.5 pl-3.5">
+                  <div className="rounded-xl bg-muted/50 p-3.5 space-y-1">
                     <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
                       <Gauge className="size-3 text-champagne" />
                       CONSOLA EVOLUTION PRO (RPM / CAL)
@@ -437,7 +437,7 @@ export function EnduranceEditorialShowcase({
                     </p>
                   </div>
 
-                  <div className="space-y-1 border-l-2 border-champagne/40 py-0.5 pl-3.5">
+                  <div className="rounded-xl bg-muted/50 p-3.5 space-y-1">
                     <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
                       <Wind className="size-3 text-moss" />
                       EFICIENCIA AERÓBICA (RPE)
@@ -531,7 +531,7 @@ export function EnduranceEditorialShowcase({
 
                 {/* 2 Sub-tarjetas */}
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1 border-l-2 border-champagne/40 py-0.5 pl-3.5">
+                  <div className="rounded-xl bg-muted/50 p-3.5 space-y-1">
                     <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
                       <Footprints className="size-3 text-moss" />
                       CADENCIA DE ZANCADA
@@ -546,7 +546,7 @@ export function EnduranceEditorialShowcase({
                     </p>
                   </div>
 
-                  <div className="space-y-1 border-l-2 border-champagne/40 py-0.5 pl-3.5">
+                  <div className="rounded-xl bg-muted/50 p-3.5 space-y-1">
                     <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
                       <Activity className="size-3 text-champagne" />
                       ECONOMÍA DE CARRERA
@@ -652,7 +652,7 @@ export function EnduranceEditorialShowcase({
                 </div>
 
                 {/* Tarjeta interna de transferencia biomecánica & prehab escapular */}
-                <div className="space-y-1.5 border-l-2 border-champagne/40 py-0.5 pl-4">
+                <div className="rounded-xl bg-muted/50 p-4 space-y-1.5">
                   <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-champagne">
                     TRANSFERENCIA BIOMECÁNICA &amp; PREHAB ESCAPULAR
                   </p>
@@ -711,7 +711,7 @@ export function EnduranceEditorialShowcase({
 
           <Link
             href="/zones"
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 font-sans text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+            className="inline-flex h-11 w-full sm:w-auto sm:h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 font-sans text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <SlidersHorizontal className="size-3.5" />
             <span>Configurar Zonas de Potencia y Ritmo</span>
@@ -733,17 +733,17 @@ export function EnduranceEditorialShowcase({
             {/* Barra horizontal segmentada */}
             <div className="flex h-3.5 w-full overflow-hidden rounded-full bg-foreground/5 gap-0.5">
               <div
-                className="h-full bg-champagne transition-all duration-500"
+                className="h-full bg-champagne transition-[width] duration-500"
                 style={{ width: `${volumeDistribution.bikePct}%` }}
                 title={`Ciclismo ${volumeDistribution.bikePct}%`}
               />
               <div
-                className="h-full bg-moss transition-all duration-500"
+                className="h-full bg-moss transition-[width] duration-500"
                 style={{ width: `${volumeDistribution.runPct}%` }}
                 title={`Carrera ${volumeDistribution.runPct}%`}
               />
               <div
-                className="h-full bg-slate-tone transition-all duration-500"
+                className="h-full bg-slate-tone transition-[width] duration-500"
                 style={{ width: `${volumeDistribution.swimPct}%` }}
                 title={`Natación / Prehab ${volumeDistribution.swimPct}%`}
               />
@@ -821,13 +821,13 @@ export function EnduranceEditorialShowcase({
                   <AreaChart data={tsbSeries}>
                     <defs>
                       <linearGradient id="tsbMintGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#7fa088" stopOpacity={0.35} />
-                        <stop offset="100%" stopColor="#7fa088" stopOpacity={0.0} />
+                        <stop offset="0%" stopColor="var(--tone-moss)" stopOpacity={0.35} />
+                        <stop offset="100%" stopColor="var(--tone-moss)" stopOpacity={0.0} />
                       </linearGradient>
                     </defs>
                     <XAxis
                       dataKey="label"
-                      tick={{ fill: "#8f96a3", fontSize: 10 }}
+                      tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
                       axisLine={false}
                       tickLine={false}
                     />
@@ -843,7 +843,7 @@ export function EnduranceEditorialShowcase({
                     <Area
                       type="monotone"
                       dataKey="tsb"
-                      stroke="#7fa088"
+                      stroke="var(--tone-moss)"
                       strokeWidth={2}
                       fill="url(#tsbMintGrad)"
                     />

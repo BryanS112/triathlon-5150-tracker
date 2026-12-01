@@ -30,8 +30,9 @@ export function BottomNav() {
             <Link
               key={item.href}
               href={item.href}
+              aria-current={isActive ? "page" : undefined}
               className={cn(
-                "flex flex-col items-center justify-center gap-1 rounded-lg py-1 text-[11px] font-medium transition-colors",
+                "flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 isActive
                   ? "text-champagne font-semibold"
                   : "text-muted-foreground hover:text-foreground"
@@ -45,7 +46,7 @@ export function BottomNav() {
                     : ""
                 )}
               >
-                <Icon className="size-4 shrink-0" />
+                <Icon className="size-4 shrink-0" aria-hidden="true" />
               </div>
               <span className="truncate max-w-full px-0.5 leading-none">
                 {item.shortTitle}

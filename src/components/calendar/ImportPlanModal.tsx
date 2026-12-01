@@ -86,14 +86,29 @@ export function ImportPlanModal({
     onClose();
   };
 
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !saving) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [saving, onClose]);
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm p-0 sm:items-center sm:p-4 overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label="Importar plan (JSON)"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !saving) {
+          onClose();
+        }
+      }}
     >
-      <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-t-2xl border border-border bg-card sm:rounded-xl">
+      <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-t-2xl border border-border bg-card sm:rounded-xl overscroll-contain">
         <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3.5">
           <div>
             <h2 className="font-display text-base font-semibold text-foreground">

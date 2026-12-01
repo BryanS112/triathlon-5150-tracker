@@ -483,7 +483,7 @@ export function CalendarView({
               {isSeedingPhases ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  <span>Cargando etapas...</span>
+                  <span>Cargando etapas…</span>
                 </>
               ) : (
                 <>
@@ -540,7 +540,7 @@ export function CalendarView({
                 type="button"
                 variant="outline"
                 size="icon"
-                className="size-8"
+                className="size-10 sm:size-8"
                 onClick={handlePrev}
                 aria-label={
                   viewMode === "week" ? "Semana anterior" : "Mes anterior"
@@ -552,7 +552,7 @@ export function CalendarView({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-8 px-3 text-xs font-medium"
+                className="h-10 sm:h-8 px-3 text-xs font-medium"
                 onClick={handleToday}
               >
                 Hoy
@@ -561,7 +561,7 @@ export function CalendarView({
                 type="button"
                 variant="outline"
                 size="icon"
-                className="size-8"
+                className="size-10 sm:size-8"
                 onClick={handleNext}
                 aria-label={
                   viewMode === "week" ? "Semana siguiente" : "Mes siguiente"
@@ -759,7 +759,7 @@ export function CalendarView({
                         {day.getDate()}
                       </span>
                       {daySessions.length > 0 && (
-                        <span className="text-[10px] font-medium text-muted-foreground sm:hidden">
+                        <span className="text-[11px] font-medium text-muted-foreground sm:hidden">
                           {daySessions.length}
                         </span>
                       )}
@@ -807,7 +807,7 @@ export function CalendarView({
                         );
                       })}
                       {daySessions.length > 3 && (
-                        <span className="text-[10px] font-medium text-muted-foreground px-1">
+                        <span className="text-[11px] font-medium text-muted-foreground px-1">
                           +{daySessions.length - 3} más
                         </span>
                       )}

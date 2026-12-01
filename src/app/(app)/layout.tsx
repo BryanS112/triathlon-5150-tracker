@@ -136,13 +136,24 @@ export default function AppShellLayout({
 }) {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+      >
+        Saltar al contenido principal
+      </a>
+
       <React.Suspense fallback={<ShellChromeFallback />}>
         <ShellChrome />
       </React.Suspense>
 
       {/* Contenedor principal con margen lateral en escritorio y espacio inferior en móvil */}
-      <main className="flex-1 md:pl-64 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-12">
-        <div className="mx-auto max-w-[1360px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 md:pl-64 pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-12 outline-none"
+      >
+        <div className="mx-auto max-w-[1360px] px-4 py-5 sm:px-6 sm:py-6 lg:px-10 lg:py-8">
           {children}
         </div>
       </main>

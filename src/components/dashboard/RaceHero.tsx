@@ -69,20 +69,21 @@ export function RaceHero({
       {/* Derecha: Tarjeta Estado Fisiológico */}
       <Link
         href="/wellness"
-        className="group flex items-center justify-between gap-5 rounded-xl border border-border bg-card px-5 py-3.5 transition-colors hover:border-champagne/30 lg:min-w-[260px]"
+        className="group flex items-center justify-between gap-5 rounded-xl border border-border bg-card px-5 py-3.5 transition-colors hover:border-champagne/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:min-w-[260px]"
       >
         <div className="space-y-1">
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
             ESTADO FISIOLÓGICO
           </p>
           <div className="flex items-center gap-2">
             <span
+              aria-hidden="true"
               className={cn(
                 "size-2 rounded-full",
                 !hasScore
                   ? "bg-muted-foreground"
                   : recoveryOptimal
-                    ? "bg-moss shadow-[0_0_8px_rgba(127,160,136,0.75)]"
+                    ? "bg-moss"
                     : "bg-champagne"
               )}
             />
@@ -92,7 +93,10 @@ export function RaceHero({
             <span className="text-xs text-muted-foreground">· {recoverySubtitle}</span>
           </div>
         </div>
-        <span className="font-mono text-xs text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-champagne">
+        <span
+          aria-hidden="true"
+          className="font-mono text-xs text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-champagne"
+        >
           →
         </span>
       </Link>
@@ -104,18 +108,18 @@ export function RaceHero({
           <Link
             key={seg.discipline}
             href="/endurance"
-            className="group block space-y-2 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="group block space-y-1.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <DisciplinePhoto
               discipline={seg.discipline}
               showLabel={false}
               sizes="(min-width: 1024px) 30vw, 33vw"
               priority
-              className="aspect-[4/5] rounded-xl sm:aspect-[4/3] lg:aspect-[16/9] [&_img]:transition-transform [&_img]:duration-500 group-hover:[&_img]:scale-[1.03]"
+              className="aspect-[4/3] rounded-xl sm:aspect-[16/10] lg:aspect-[16/9] [&_img]:transition-transform [&_img]:duration-500 group-hover:[&_img]:scale-[1.03]"
             />
-            <p className="flex flex-wrap items-baseline gap-x-1.5 px-0.5 text-sm font-semibold text-foreground">
+            <p className="flex flex-wrap items-baseline gap-x-1.5 px-0.5 text-xs sm:text-sm font-semibold text-foreground">
               {DISCIPLINE_PHOTOS[seg.discipline].label}
-              <span className="font-mono text-xs font-medium text-muted-foreground tabular-nums">
+              <span className="font-mono text-[11px] sm:text-xs font-medium text-muted-foreground tabular-nums">
                 {seg.distance}
               </span>
             </p>

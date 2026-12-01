@@ -316,6 +316,8 @@ async function syncBackupToSupabase(
     return { ok: false, error: "Supabase no configurado." };
   }
 
+  // En Supabase el esquema puede usar auth.users en lugar de public.users:
+  // intentamos public.users y solo ignoramos si la tabla no existe (404 / PGRST205).
   const userRes = await supabaseRestUpsert(
     "users",
     [
@@ -327,7 +329,9 @@ async function syncBackupToSupabase(
     ],
     "id"
   );
-  if (!userRes.ok) return { ok: false, error: userRes.error };
+  if (!userRes.ok && !userRes.error.includes("(404)")) {
+    return { ok: false, error: userRes.error };
+  }
 
   const profileRow = {
     id: targetUserId,

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { sql } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/session";
+import { shouldUseSupabaseRest, supabaseRestSelect } from "@/lib/supabase";
 import {
   addDays,
   getStartOfWeek,
@@ -103,106 +104,192 @@ async function ReportContent({
     const user = await getAuthenticatedUser();
     if (user) {
       const alertFromISO = toISODate(addDays(todayDate, -55));
-      const [
-        profileRows,
-        phasesRows,
-        plannedRows,
-        activitiesRows,
-        exercisesRows,
-        wellnessRows,
-        zonesRows,
-        alertActsRows,
-        alertWellRows,
-      ] = await Promise.all([
-        sql<
-          Pick<
-            Profile,
-            "full_name" | "target_race_name" | "target_race_date" | "weight_kg"
-          >[]
-        >`
-          select full_name, target_race_name, target_race_date, weight_kg
-          from public.profiles
-          where id = ${user.id}
-          limit 1
-        `,
-        sql<TrainingPhase[]>`
-          select *
-          from public.training_phases
-          where user_id = ${user.id}
-          order by phase_order asc
-        `,
-        sql<PlannedSession[]>`
-          select *
-          from public.planned_sessions
-          where user_id = ${user.id}
-            and scheduled_date >= ${weekStartISO}
-            and scheduled_date <= ${weekEndISO}
-          order by scheduled_date asc, scheduled_time asc nulls last
-        `,
-        sql<CompletedActivity[]>`
-          select *
-          from public.completed_activities
-          where user_id = ${user.id}
-            and activity_date >= ${weekStartISO}
-            and activity_date <= ${weekEndISO}
-          order by activity_date asc, created_at asc
-        `,
-        sql<GymExercise[]>`
-          select *
-          from public.gym_exercises
-          where user_id = ${user.id}
-        `,
-        sql<DailyWellness[]>`
-          select *
-          from public.daily_wellness
-          where user_id = ${user.id}
-            and log_date >= ${weekStartISO}
-            and log_date <= ${weekEndISO}
-          order by log_date asc
-        `,
-        sql<TrainingZone[]>`
-          select *
-          from public.training_zones
-          where user_id = ${user.id}
-        `,
-        sql<CompletedActivity[]>`
-          select *
-          from public.completed_activities
-          where user_id = ${user.id}
-            and activity_date >= ${alertFromISO}
-            and activity_date <= ${todayISO}
-        `,
-        sql<DailyWellness[]>`
-          select *
-          from public.daily_wellness
-          where user_id = ${user.id}
-          order by log_date desc
-          limit 7
-        `,
-      ]);
+      if (shouldUseSupabaseRest()) {
+        const serverOpts = { useServiceRole: true } as const;
+        const [
+          pRes,
+          phRes,
+          plRes,
+          acRes,
+          exRes,
+          weRes,
+          zoRes,
+          alAcRes,
+          alWeRes,
+        ] = await Promise.all([
+          supabaseRestSelect<
+            Pick<Profile, "full_name" | "target_race_name" | "target_race_date" | "weight_kg">
+          >(
+            "profiles",
+            `select=full_name,target_race_name,target_race_date,weight_kg&id=eq.${user.id}&limit=1`,
+            serverOpts
+          ),
+          supabaseRestSelect<TrainingPhase>(
+            "training_phases",
+            `select=*&user_id=eq.${user.id}&order=phase_order.asc`,
+            serverOpts
+          ),
+          supabaseRestSelect<PlannedSession>(
+            "planned_sessions",
+            `select=*&user_id=eq.${user.id}&scheduled_date=gte.${weekStartISO}&scheduled_date=lte.${weekEndISO}&order=scheduled_date.asc,scheduled_time.asc.nullslast`,
+            serverOpts
+          ),
+          supabaseRestSelect<CompletedActivity>(
+            "completed_activities",
+            `select=*&user_id=eq.${user.id}&activity_date=gte.${weekStartISO}&activity_date=lte.${weekEndISO}&order=activity_date.asc,created_at.asc`,
+            serverOpts
+          ),
+          supabaseRestSelect<GymExercise>(
+            "gym_exercises",
+            `select=*&user_id=eq.${user.id}`,
+            serverOpts
+          ),
+          supabaseRestSelect<DailyWellness>(
+            "daily_wellness",
+            `select=*&user_id=eq.${user.id}&log_date=gte.${weekStartISO}&log_date=lte.${weekEndISO}&order=log_date.asc`,
+            serverOpts
+          ),
+          supabaseRestSelect<TrainingZone>(
+            "training_zones",
+            `select=*&user_id=eq.${user.id}`,
+            serverOpts
+          ),
+          supabaseRestSelect<CompletedActivity>(
+            "completed_activities",
+            `select=*&user_id=eq.${user.id}&activity_date=gte.${alertFromISO}&activity_date=lte.${todayISO}`,
+            serverOpts
+          ),
+          supabaseRestSelect<DailyWellness>(
+            "daily_wellness",
+            `select=*&user_id=eq.${user.id}&order=log_date.desc&limit=7`,
+            serverOpts
+          ),
+        ]);
 
-      profile = profileRows[0] ?? null;
-      phases = phasesRows;
-      plannedSessions = plannedRows;
-      completedActivities = activitiesRows;
-      gymExercises = exercisesRows;
-      wellnessLogs = wellnessRows;
-      trainingZones = zonesRows;
-      alertActivities = alertActsRows;
-      alertWellness = alertWellRows;
+        profile = pRes.ok ? pRes.data[0] ?? null : null;
+        phases = phRes.ok ? phRes.data : [];
+        plannedSessions = plRes.ok ? plRes.data : [];
+        completedActivities = acRes.ok ? acRes.data : [];
+        gymExercises = exRes.ok ? exRes.data : [];
+        wellnessLogs = weRes.ok ? weRes.data : [];
+        trainingZones = zoRes.ok ? zoRes.data : [];
+        alertActivities = alAcRes.ok ? alAcRes.data : [];
+        alertWellness = alWeRes.ok ? alWeRes.data : [];
 
-      const gymActivityIds = completedActivities
-        .filter((a) => a.discipline === "gym")
-        .map((a) => a.id);
+        const gymActivityIds = completedActivities
+          .filter((a) => a.discipline === "gym")
+          .map((a) => a.id);
 
-      if (gymActivityIds.length > 0) {
-        strengthSets = await sql<StrengthSet[]>`
-          select *
-          from public.strength_sets
-          where user_id = ${user.id}
-            and activity_id in ${sql(gymActivityIds)}
-          order by set_number asc
-        `;
+        if (gymActivityIds.length > 0) {
+          const stRes = await supabaseRestSelect<StrengthSet>(
+            "strength_sets",
+            `select=*&user_id=eq.${user.id}&activity_id=in.(${gymActivityIds.join(",")})&order=set_number.asc`,
+            serverOpts
+          );
+          strengthSets = stRes.ok ? stRes.data : [];
+        }
+      } else {
+        const [
+          profileRows,
+          phasesRows,
+          plannedRows,
+          activitiesRows,
+          exercisesRows,
+          wellnessRows,
+          zonesRows,
+          alertActsRows,
+          alertWellRows,
+        ] = await Promise.all([
+          sql<
+            Pick<
+              Profile,
+              "full_name" | "target_race_name" | "target_race_date" | "weight_kg"
+            >[]
+          >`
+            select full_name, target_race_name, target_race_date, weight_kg
+            from public.profiles
+            where id = ${user.id}
+            limit 1
+          `,
+          sql<TrainingPhase[]>`
+            select *
+            from public.training_phases
+            where user_id = ${user.id}
+            order by phase_order asc
+          `,
+          sql<PlannedSession[]>`
+            select *
+            from public.planned_sessions
+            where user_id = ${user.id}
+              and scheduled_date >= ${weekStartISO}
+              and scheduled_date <= ${weekEndISO}
+            order by scheduled_date asc, scheduled_time asc nulls last
+          `,
+          sql<CompletedActivity[]>`
+            select *
+            from public.completed_activities
+            where user_id = ${user.id}
+              and activity_date >= ${weekStartISO}
+              and activity_date <= ${weekEndISO}
+            order by activity_date asc, created_at asc
+          `,
+          sql<GymExercise[]>`
+            select *
+            from public.gym_exercises
+            where user_id = ${user.id}
+          `,
+          sql<DailyWellness[]>`
+            select *
+            from public.daily_wellness
+            where user_id = ${user.id}
+              and log_date >= ${weekStartISO}
+              and log_date <= ${weekEndISO}
+            order by log_date asc
+          `,
+          sql<TrainingZone[]>`
+            select *
+            from public.training_zones
+            where user_id = ${user.id}
+          `,
+          sql<CompletedActivity[]>`
+            select *
+            from public.completed_activities
+            where user_id = ${user.id}
+              and activity_date >= ${alertFromISO}
+              and activity_date <= ${todayISO}
+          `,
+          sql<DailyWellness[]>`
+            select *
+            from public.daily_wellness
+            where user_id = ${user.id}
+            order by log_date desc
+            limit 7
+          `,
+        ]);
+
+        profile = profileRows[0] ?? null;
+        phases = phasesRows;
+        plannedSessions = plannedRows;
+        completedActivities = activitiesRows;
+        gymExercises = exercisesRows;
+        wellnessLogs = wellnessRows;
+        trainingZones = zonesRows;
+        alertActivities = alertActsRows;
+        alertWellness = alertWellRows;
+
+        const gymActivityIds = completedActivities
+          .filter((a) => a.discipline === "gym")
+          .map((a) => a.id);
+
+        if (gymActivityIds.length > 0) {
+          strengthSets = await sql<StrengthSet[]>`
+            select *
+            from public.strength_sets
+            where user_id = ${user.id}
+              and activity_id in ${sql(gymActivityIds)}
+            order by set_number asc
+          `;
+        }
       }
     }
   } catch (err) {

@@ -96,6 +96,7 @@ async function exportFromSupabase(
 ): Promise<TriathlonBackupV1 | null> {
   if (!isSupabaseConfigured()) return null;
 
+  const serverOpts = { useServiceRole: true } as const;
   const [
     profilesRes,
     phasesRes,
@@ -108,35 +109,43 @@ async function exportFromSupabase(
   ] = await Promise.all([
     supabaseRestSelect<Profile>(
       "profiles",
-      `select=*&id=eq.${userId}&limit=1`
+      `select=*&id=eq.${userId}&limit=1`,
+      serverOpts
     ),
     supabaseRestSelect<TrainingPhase>(
       "training_phases",
-      `select=*&user_id=eq.${userId}&order=phase_order.asc`
+      `select=*&user_id=eq.${userId}&order=phase_order.asc`,
+      serverOpts
     ),
     supabaseRestSelect<PlannedSession>(
       "planned_sessions",
-      `select=*&user_id=eq.${userId}&order=scheduled_date.asc`
+      `select=*&user_id=eq.${userId}&order=scheduled_date.asc`,
+      serverOpts
     ),
     supabaseRestSelect<CompletedActivity>(
       "completed_activities",
-      `select=*&user_id=eq.${userId}&order=activity_date.desc`
+      `select=*&user_id=eq.${userId}&order=activity_date.desc`,
+      serverOpts
     ),
     supabaseRestSelect<DailyWellness>(
       "daily_wellness",
-      `select=*&user_id=eq.${userId}&order=log_date.desc`
+      `select=*&user_id=eq.${userId}&order=log_date.desc`,
+      serverOpts
     ),
     supabaseRestSelect<TrainingZone>(
       "training_zones",
-      `select=*&user_id=eq.${userId}`
+      `select=*&user_id=eq.${userId}`,
+      serverOpts
     ),
     supabaseRestSelect<GymExercise>(
       "gym_exercises",
-      `select=*&or=(user_id.eq.${userId},user_id.is.null)`
+      `select=*&or=(user_id.eq.${userId},user_id.is.null)`,
+      serverOpts
     ),
     supabaseRestSelect<StrengthSet>(
       "strength_sets",
-      `select=*&user_id=eq.${userId}`
+      `select=*&user_id=eq.${userId}`,
+      serverOpts
     ),
   ]);
 
@@ -347,6 +356,8 @@ async function syncBackupToSupabase(
 
   // En Supabase el esquema puede usar auth.users en lugar de public.users:
   // intentamos public.users y solo ignoramos si la tabla no existe (404 / PGRST205).
+  const serverOpts = { useServiceRole: true } as const;
+
   const userRes = await supabaseRestUpsert(
     "users",
     [
@@ -356,7 +367,8 @@ async function syncBackupToSupabase(
         password_hash: "single-athlete-local",
       },
     ],
-    "id"
+    "id",
+    serverOpts
   );
   if (!userRes.ok && !userRes.error.includes("(404)")) {
     return { ok: false, error: userRes.error };
@@ -371,7 +383,7 @@ async function syncBackupToSupabase(
     height_cm: backup.athlete?.height_cm ?? 170,
     weight_is_confirmed: backup.athlete?.weight_is_confirmed ?? false,
   };
-  const profRes = await supabaseRestUpsert("profiles", [profileRow], "id");
+  const profRes = await supabaseRestUpsert("profiles", [profileRow], "id", serverOpts);
   if (!profRes.ok) return { ok: false, error: profRes.error };
 
   const steps: Array<() => Promise<{ ok: boolean; error?: string }>> = [
@@ -379,19 +391,22 @@ async function syncBackupToSupabase(
       supabaseRestUpsert(
         "training_phases",
         backup.training_phases.map((p) => ({ ...p, user_id: targetUserId })),
-        "id"
+        "id",
+        serverOpts
       ),
     () =>
       supabaseRestUpsert(
         "planned_sessions",
         backup.planned_sessions.map((s) => ({ ...s, user_id: targetUserId })),
-        "id"
+        "id",
+        serverOpts
       ),
     () =>
       supabaseRestUpsert(
         "training_zones",
         backup.training_zones.map((z) => ({ ...z, user_id: targetUserId })),
-        "user_id,discipline"
+        "user_id,discipline",
+        serverOpts
       ),
     () =>
       supabaseRestUpsert(
@@ -401,28 +416,34 @@ async function syncBackupToSupabase(
           void _omit;
           return { ...rest, user_id: targetUserId };
         }),
-        "id"
+        "id",
+        serverOpts
       ),
     () =>
       supabaseRestUpsert(
         "gym_exercises",
-        backup.gym_exercises.map((g) => ({
-          ...g,
-          user_id: g.user_id ? targetUserId : null,
-        })),
-        "id"
+        backup.gym_exercises
+          .filter((g) => Boolean(g.user_id))
+          .map((g) => ({
+            ...g,
+            user_id: targetUserId,
+          })),
+        "id",
+        serverOpts
       ),
     () =>
       supabaseRestUpsert(
         "strength_sets",
         backup.strength_sets.map((st) => ({ ...st, user_id: targetUserId })),
-        "id"
+        "id",
+        serverOpts
       ),
     () =>
       supabaseRestUpsert(
         "daily_wellness",
         backup.daily_wellness.map((w) => ({ ...w, user_id: targetUserId })),
-        "user_id,log_date"
+        "user_id,log_date",
+        serverOpts
       ),
   ];
 

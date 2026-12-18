@@ -8,9 +8,11 @@ import {
 } from "@/lib/backup-schema";
 import {
   isSupabaseConfigured,
+  shouldUseSupabaseRest,
   supabaseRestSelect,
   supabaseRestUpsert,
 } from "@/lib/supabase";
+import { sanitizeServerError } from "@/lib/validation";
 import type {
   CompletedActivity,
   DailyWellness,
@@ -22,12 +24,9 @@ import type {
   TrainingZone,
 } from "@/types/database";
 
-const FALLBACK_ATHLETE_ID = "00000000-0000-4000-8000-000000005150";
 const FALLBACK_ATHLETE_EMAIL = "brayan.sandoval@local.5150";
 
-async function exportFromPostgres(): Promise<TriathlonBackupV1> {
-  const user = await getAuthenticatedUser();
-  const userId = user?.id ?? FALLBACK_ATHLETE_ID;
+async function exportFromPostgres(userId: string): Promise<TriathlonBackupV1> {
 
   const [
     profiles,
@@ -92,9 +91,12 @@ async function exportFromPostgres(): Promise<TriathlonBackupV1> {
   };
 }
 
-async function exportFromSupabase(): Promise<TriathlonBackupV1 | null> {
+async function exportFromSupabase(
+  userId: string
+): Promise<TriathlonBackupV1 | null> {
   if (!isSupabaseConfigured()) return null;
 
+  const serverOpts = { useServiceRole: true } as const;
   const [
     profilesRes,
     phasesRes,
@@ -105,14 +107,46 @@ async function exportFromSupabase(): Promise<TriathlonBackupV1 | null> {
     exercisesRes,
     setsRes,
   ] = await Promise.all([
-    supabaseRestSelect<Profile>("profiles", "select=*&limit=1"),
-    supabaseRestSelect<TrainingPhase>("training_phases", "select=*&order=phase_order.asc"),
-    supabaseRestSelect<PlannedSession>("planned_sessions", "select=*&order=scheduled_date.asc"),
-    supabaseRestSelect<CompletedActivity>("completed_activities", "select=*&order=activity_date.desc"),
-    supabaseRestSelect<DailyWellness>("daily_wellness", "select=*&order=log_date.desc"),
-    supabaseRestSelect<TrainingZone>("training_zones", "select=*"),
-    supabaseRestSelect<GymExercise>("gym_exercises", "select=*"),
-    supabaseRestSelect<StrengthSet>("strength_sets", "select=*"),
+    supabaseRestSelect<Profile>(
+      "profiles",
+      `select=*&id=eq.${userId}&limit=1`,
+      serverOpts
+    ),
+    supabaseRestSelect<TrainingPhase>(
+      "training_phases",
+      `select=*&user_id=eq.${userId}&order=phase_order.asc`,
+      serverOpts
+    ),
+    supabaseRestSelect<PlannedSession>(
+      "planned_sessions",
+      `select=*&user_id=eq.${userId}&order=scheduled_date.asc`,
+      serverOpts
+    ),
+    supabaseRestSelect<CompletedActivity>(
+      "completed_activities",
+      `select=*&user_id=eq.${userId}&order=activity_date.desc`,
+      serverOpts
+    ),
+    supabaseRestSelect<DailyWellness>(
+      "daily_wellness",
+      `select=*&user_id=eq.${userId}&order=log_date.desc`,
+      serverOpts
+    ),
+    supabaseRestSelect<TrainingZone>(
+      "training_zones",
+      `select=*&user_id=eq.${userId}`,
+      serverOpts
+    ),
+    supabaseRestSelect<GymExercise>(
+      "gym_exercises",
+      `select=*&or=(user_id.eq.${userId},user_id.is.null)`,
+      serverOpts
+    ),
+    supabaseRestSelect<StrengthSet>(
+      "strength_sets",
+      `select=*&user_id=eq.${userId}`,
+      serverOpts
+    ),
   ]);
 
   if (!profilesRes.ok && !sessionsRes.ok && !activitiesRes.ok) {
@@ -135,10 +169,9 @@ async function exportFromSupabase(): Promise<TriathlonBackupV1 | null> {
 }
 
 async function restoreToPostgres(
+  userId: string,
   backup: TriathlonBackupV1
 ): Promise<{ userId: string }> {
-  const user = await getAuthenticatedUser();
-  const userId = user?.id ?? FALLBACK_ATHLETE_ID;
 
   await sql.begin(async (tx) => {
     const q = tx as unknown as typeof sql;
@@ -166,6 +199,7 @@ async function restoreToPostgres(
           end_date = excluded.end_date,
           objective = excluded.objective,
           phase_order = excluded.phase_order
+        where public.training_phases.user_id = ${userId}
       `;
     }
 
@@ -192,6 +226,7 @@ async function restoreToPostgres(
           notes = excluded.notes,
           status = excluded.status,
           updated_at = now()
+        where public.planned_sessions.user_id = ${userId}
       `;
     }
 
@@ -250,18 +285,20 @@ async function restoreToPostgres(
           swim_environment = excluded.swim_environment,
           rpe = excluded.rpe,
           notes = excluded.notes
+        where public.completed_activities.user_id = ${userId}
       `;
     }
 
     for (const ex of backup.gym_exercises) {
       await q`
         insert into public.gym_exercises (id, user_id, name, muscle_group, equipment, is_unilateral)
-        values (${ex.id}, ${ex.user_id ? userId : null}, ${ex.name}, ${ex.muscle_group}, ${ex.equipment ?? null}, ${Boolean(ex.is_unilateral)})
+        values (${ex.id}, ${userId}, ${ex.name}, ${ex.muscle_group}, ${ex.equipment ?? null}, ${Boolean(ex.is_unilateral)})
         on conflict (id) do update set
           name = excluded.name,
           muscle_group = excluded.muscle_group,
           equipment = excluded.equipment,
           is_unilateral = excluded.is_unilateral
+        where public.gym_exercises.user_id = ${userId}
       `;
     }
 
@@ -278,6 +315,7 @@ async function restoreToPostgres(
           rir = excluded.rir,
           rest_sec = excluded.rest_sec,
           duration_sec = excluded.duration_sec
+        where public.strength_sets.user_id = ${userId}
       `;
     }
 
@@ -318,6 +356,8 @@ async function syncBackupToSupabase(
 
   // En Supabase el esquema puede usar auth.users en lugar de public.users:
   // intentamos public.users y solo ignoramos si la tabla no existe (404 / PGRST205).
+  const serverOpts = { useServiceRole: true } as const;
+
   const userRes = await supabaseRestUpsert(
     "users",
     [
@@ -327,7 +367,8 @@ async function syncBackupToSupabase(
         password_hash: "single-athlete-local",
       },
     ],
-    "id"
+    "id",
+    serverOpts
   );
   if (!userRes.ok && !userRes.error.includes("(404)")) {
     return { ok: false, error: userRes.error };
@@ -342,7 +383,7 @@ async function syncBackupToSupabase(
     height_cm: backup.athlete?.height_cm ?? 170,
     weight_is_confirmed: backup.athlete?.weight_is_confirmed ?? false,
   };
-  const profRes = await supabaseRestUpsert("profiles", [profileRow], "id");
+  const profRes = await supabaseRestUpsert("profiles", [profileRow], "id", serverOpts);
   if (!profRes.ok) return { ok: false, error: profRes.error };
 
   const steps: Array<() => Promise<{ ok: boolean; error?: string }>> = [
@@ -350,19 +391,22 @@ async function syncBackupToSupabase(
       supabaseRestUpsert(
         "training_phases",
         backup.training_phases.map((p) => ({ ...p, user_id: targetUserId })),
-        "id"
+        "id",
+        serverOpts
       ),
     () =>
       supabaseRestUpsert(
         "planned_sessions",
         backup.planned_sessions.map((s) => ({ ...s, user_id: targetUserId })),
-        "id"
+        "id",
+        serverOpts
       ),
     () =>
       supabaseRestUpsert(
         "training_zones",
         backup.training_zones.map((z) => ({ ...z, user_id: targetUserId })),
-        "user_id,discipline"
+        "user_id,discipline",
+        serverOpts
       ),
     () =>
       supabaseRestUpsert(
@@ -372,28 +416,34 @@ async function syncBackupToSupabase(
           void _omit;
           return { ...rest, user_id: targetUserId };
         }),
-        "id"
+        "id",
+        serverOpts
       ),
     () =>
       supabaseRestUpsert(
         "gym_exercises",
-        backup.gym_exercises.map((g) => ({
-          ...g,
-          user_id: g.user_id ? targetUserId : null,
-        })),
-        "id"
+        backup.gym_exercises
+          .filter((g) => Boolean(g.user_id))
+          .map((g) => ({
+            ...g,
+            user_id: targetUserId,
+          })),
+        "id",
+        serverOpts
       ),
     () =>
       supabaseRestUpsert(
         "strength_sets",
         backup.strength_sets.map((st) => ({ ...st, user_id: targetUserId })),
-        "id"
+        "id",
+        serverOpts
       ),
     () =>
       supabaseRestUpsert(
         "daily_wellness",
         backup.daily_wellness.map((w) => ({ ...w, user_id: targetUserId })),
-        "user_id,log_date"
+        "user_id,log_date",
+        serverOpts
       ),
   ];
 
@@ -406,24 +456,39 @@ async function syncBackupToSupabase(
 }
 
 export async function GET() {
-  try {
-    const backup = await exportFromPostgres();
-    return NextResponse.json(backup, {
-      headers: { "Cache-Control": "no-store" },
-    });
-  } catch (pgErr) {
-    const supaBackup = await exportFromSupabase();
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    return NextResponse.json({ error: "No autorizado." }, { status: 401 });
+  }
+
+  if (shouldUseSupabaseRest()) {
+    const supaBackup = await exportFromSupabase(user.id);
     if (supaBackup) {
       return NextResponse.json(supaBackup, {
-        headers: { "Cache-Control": "no-store" },
+        headers: { "Cache-Control": "no-store, private" },
+      });
+    }
+  }
+
+  try {
+    const backup = await exportFromPostgres(user.id);
+    return NextResponse.json(backup, {
+      headers: { "Cache-Control": "no-store, private" },
+    });
+  } catch (pgErr) {
+    const supaBackup = await exportFromSupabase(user.id);
+    if (supaBackup) {
+      return NextResponse.json(supaBackup, {
+        headers: { "Cache-Control": "no-store, private" },
       });
     }
     return NextResponse.json(
       {
-        error:
-          pgErr instanceof Error
-            ? pgErr.message
-            : "No fue posible exportar el respaldo.",
+        error: sanitizeServerError(
+          "backup/GET",
+          pgErr,
+          "No fue posible exportar el respaldo."
+        ),
       },
       { status: 500 }
     );
@@ -431,14 +496,21 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    return NextResponse.json(
+      { ok: false, error: "No autorizado." },
+      { status: 401 }
+    );
+  }
+
   try {
     const raw = (await req.json()) as Record<string, unknown>;
 
     // Modo 1: Sincronizar datos actuales hacia Supabase sin importar archivo nuevo
     if (raw?.action === "sync-supabase") {
-      const current = await exportFromPostgres();
-      const targetUserId = current.athlete?.id || FALLBACK_ATHLETE_ID;
-      const supaRes = await syncBackupToSupabase(current, targetUserId);
+      const current = await exportFromPostgres(user.id);
+      const supaRes = await syncBackupToSupabase(current, user.id);
       if (!supaRes.ok) {
         return NextResponse.json(
           { ok: false, error: supaRes.error },
@@ -452,7 +524,7 @@ export async function POST(req: Request) {
       });
     }
 
-    // Modo 2: Importar respaldo JSON y sincronizar
+    // Modo 2: Importar respaldo JSON y sincronizar estrictamente bajo user.id de sesión
     const candidate = "backup" in raw ? raw.backup : raw;
     const validated = validateBackupPayload(candidate);
     if (!validated.ok) {
@@ -462,25 +534,27 @@ export async function POST(req: Request) {
       );
     }
 
-    let userId = validated.data.athlete?.id || FALLBACK_ATHLETE_ID;
+    const userId = user.id;
     let postgresRestored = false;
 
-    try {
-      const pgRes = await restoreToPostgres(validated.data);
-      userId = pgRes.userId;
-      postgresRestored = true;
-    } catch (pgErr) {
-      if (!isSupabaseConfigured()) {
-        return NextResponse.json(
-          {
-            ok: false,
-            error:
-              pgErr instanceof Error
-                ? pgErr.message
-                : "Error al restaurar en PostgreSQL.",
-          },
-          { status: 500 }
-        );
+    if (!shouldUseSupabaseRest()) {
+      try {
+        await restoreToPostgres(userId, validated.data);
+        postgresRestored = true;
+      } catch (pgErr) {
+        if (!isSupabaseConfigured()) {
+          return NextResponse.json(
+            {
+              ok: false,
+              error: sanitizeServerError(
+                "backup/POST/pg",
+                pgErr,
+                "Error al restaurar en PostgreSQL."
+              ),
+            },
+            { status: 500 }
+          );
+        }
       }
     }
 
@@ -515,10 +589,11 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         ok: false,
-        error:
-          err instanceof Error
-            ? err.message
-            : "Error inesperado procesando el respaldo JSON.",
+        error: sanitizeServerError(
+          "backup/POST",
+          err,
+          "Error inesperado procesando el respaldo JSON."
+        ),
       },
       { status: 500 }
     );

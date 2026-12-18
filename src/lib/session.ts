@@ -1,44 +1,19 @@
-import { SignJWT, jwtVerify } from "jose";
 import { cookies, headers } from "next/headers";
-import {
-  getAuthSecretKey,
-  SESSION_COOKIE_NAME,
-} from "@/lib/auth-secret";
 import { sql } from "@/lib/db";
+import {
+  SESSION_COOKIE_NAME,
+  SESSION_MAX_AGE_SEC,
+  signSessionToken,
+  verifySessionToken,
+  type SessionUser,
+} from "@/lib/session-token";
 
-export { SESSION_COOKIE_NAME };
-const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 30; // 30 días
-
-export interface SessionUser {
-  id: string;
-  email: string;
-}
-
-export async function signSessionToken(user: SessionUser): Promise<string> {
-  return await new SignJWT({ email: user.email })
-    .setProtectedHeader({ alg: "HS256" })
-    .setSubject(user.id)
-    .setIssuedAt()
-    .setExpirationTime(`${SESSION_MAX_AGE_SEC}s`)
-    .sign(getAuthSecretKey());
-}
-
-export async function verifySessionToken(
-  token: string
-): Promise<SessionUser | null> {
-  try {
-    const { payload } = await jwtVerify(token, getAuthSecretKey());
-    if (typeof payload.sub !== "string" || typeof payload.email !== "string") {
-      return null;
-    }
-    return {
-      id: payload.sub,
-      email: payload.email,
-    };
-  } catch {
-    return null;
-  }
-}
+export {
+  SESSION_COOKIE_NAME,
+  signSessionToken,
+  verifySessionToken,
+  type SessionUser,
+};
 
 export async function isHttpsRequest(): Promise<boolean> {
   try {
@@ -80,7 +55,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   return await verifySessionToken(token);
 }
 
-const DEFAULT_ATHLETE_ID = "00000000-0000-4000-8000-000000005150";
+const DEFAULT_ATHLETE_ID = "79a278d0-9e03-4a2f-96d8-1ad917f13ccf";
 const DEFAULT_ATHLETE_EMAIL = "brayan.sandoval@local.5150";
 const DEFAULT_ATHLETE_NAME = "Brayan Sandoval";
 const DEFAULT_RACE_NAME = "5150 Cartagena";
@@ -132,83 +107,60 @@ export async function ensureMinimumProfile(user: SessionUser): Promise<void> {
   `;
 }
 
-const ATHLETE_CACHE_TTL_MS = 5 * 60 * 1000;
-let cachedAthlete: { user: SessionUser; expiresAt: number } | null = null;
-let inflightResolve: Promise<SessionUser | null> | null = null;
+/**
+ * Opt-in estrictamente local (triple candado):
+ * - Solo activo si NODE_ENV === "development" (nunca en production ni test)
+ * - Nunca activo en Vercel (ni preview ni producción)
+ * - Requiere ALLOW_LOCAL_DEV_AUTH_BYPASS=true explícitamente en .env.local
+ */
+export function isLocalDevAuthBypassEnabled(): boolean {
+  return (
+    process.env.NODE_ENV === "development" &&
+    !process.env.VERCEL &&
+    process.env.ALLOW_LOCAL_DEV_AUTH_BYPASS === "true"
+  );
+}
 
-async function resolveAuthenticatedUserUncached(): Promise<SessionUser | null> {
-  const existingProfile = await sql<{ id: string }[]>`
-    select
-      p.id,
-      (
-        coalesce((select count(*)::int from public.planned_sessions s where s.user_id = p.id), 0) +
-        coalesce((select count(*)::int from public.completed_activities a where a.user_id = p.id), 0)
-      ) as total_records
-    from public.profiles p
-    order by
-      total_records desc,
-      (coalesce(p.full_name, '') ilike '%Brayan%') desc,
-      p.created_at asc
-    limit 1
-  `;
-
-  if (existingProfile[0]) {
-    const resolved: SessionUser = {
-      id: existingProfile[0].id,
-      email: DEFAULT_ATHLETE_EMAIL,
-    };
-    await ensureMinimumProfile(resolved);
-    return resolved;
-  }
-
-  const [{ has_users }] = await sql<{ has_users: boolean }[]>`
-    select (to_regclass('public.users') is not null) as has_users
-  `;
-
-  if (has_users) {
-    const existingUser = await sql<SessionUser[]>`
-      select id, email
-      from public.users
-      order by created_at asc
+async function resolveLocalDevUser(): Promise<SessionUser | null> {
+  try {
+    const existingProfile = await sql<{ id: string }[]>`
+      select p.id
+      from public.profiles p
+      order by (coalesce(p.full_name, '') ilike '%Brayan%') desc, p.created_at asc
       limit 1
     `;
-    if (existingUser[0]) {
-      await ensureMinimumProfile(existingUser[0]);
-      return existingUser[0];
+    if (existingProfile[0]) {
+      return {
+        id: existingProfile[0].id,
+        email: DEFAULT_ATHLETE_EMAIL,
+      };
     }
-  }
 
-  const defaultUser: SessionUser = {
-    id: DEFAULT_ATHLETE_ID,
-    email: DEFAULT_ATHLETE_EMAIL,
-  };
-  await ensureMinimumProfile(defaultUser);
-  return defaultUser;
+    const defaultUser: SessionUser = {
+      id: DEFAULT_ATHLETE_ID,
+      email: DEFAULT_ATHLETE_EMAIL,
+    };
+    await ensureMinimumProfile(defaultUser);
+    return defaultUser;
+  } catch {
+    return null;
+  }
 }
 
 /**
- * Resuelve automáticamente el atleta único (compatible con PostgreSQL local y Supabase),
- * deduplicando llamadas concurrentes y cacheando el perfil resuelto para no saturar
- * el pool de conexiones de Supabase durante el prefetch paralelo de rutas.
+ * Valida la sesión JWT real desde la cookie HttpOnly (`getSessionUser`).
+ * Devuelve `null` si no existe sesión válida.
+ * En producción jamás realiza fallback a un atleta fijo.
  */
 export async function getAuthenticatedUser(): Promise<SessionUser | null> {
-  const now = Date.now();
-  if (cachedAthlete && cachedAthlete.expiresAt > now) {
-    return cachedAthlete.user;
+  const sessionUser = await getSessionUser();
+  if (sessionUser) {
+    return sessionUser;
   }
 
-  if (!inflightResolve) {
-    inflightResolve = resolveAuthenticatedUserUncached()
-      .then((user) => {
-        if (user) {
-          cachedAthlete = { user, expiresAt: Date.now() + ATHLETE_CACHE_TTL_MS };
-        }
-        return user;
-      })
-      .finally(() => {
-        inflightResolve = null;
-      });
+  if (isLocalDevAuthBypassEnabled()) {
+    return await resolveLocalDevUser();
   }
 
-  return inflightResolve;
+  return null;
 }

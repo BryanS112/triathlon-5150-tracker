@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { sql } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/session";
+import { shouldUseSupabaseRest, supabaseRestSelect } from "@/lib/supabase";
 import {
   addDays,
   getStartOfWeek,
@@ -65,86 +66,155 @@ async function EnduranceContent() {
   try {
     const user = await getAuthenticatedUser();
     if (user) {
-      const [parents, recentRows, plannedRows, phaseRows, zoneRows, stravaRows] =
-        await Promise.all([
-          sql<CompletedActivity[]>`
-            select *
-            from public.completed_activities
-            where user_id = ${user.id}
-              and discipline in ('run', 'bike', 'swim', 'brick')
-              and parent_brick_id is null
-            order by activity_date desc, created_at desc
-            limit 20
-          `,
-          sql<CompletedActivity[]>`
-            select *
-            from public.completed_activities
-            where user_id = ${user.id}
-              and activity_date >= ${historyFromISO}
-              and activity_date <= ${todayISO}
-          `,
-          sql<PlannedSession[]>`
-            select *
-            from public.planned_sessions
-            where user_id = ${user.id}
-              and discipline in ('run', 'bike', 'swim', 'brick')
-              and status != 'completed'
-              and scheduled_date >= ${plannedStartISO}
-              and scheduled_date <= ${plannedEndISO}
-            order by scheduled_date asc
-          `,
-          sql<TrainingPhase[]>`
-            select *
-            from public.training_phases
-            where user_id = ${user.id}
-            order by phase_order asc
-          `,
-          sql<TrainingZone[]>`
-            select *
-            from public.training_zones
-            where user_id = ${user.id}
-          `,
-          sql<{ id: string }[]>`
-            select id
-            from public.integration_connections
-            where user_id = ${user.id}
-              and provider = 'strava'
-            limit 1
-          `,
+      if (shouldUseSupabaseRest()) {
+        const serverOpts = { useServiceRole: true } as const;
+        const [pRes, rRes, plRes, phRes, zRes, stRes] = await Promise.all([
+          supabaseRestSelect<CompletedActivity>(
+            "completed_activities",
+            `select=*&user_id=eq.${user.id}&discipline=in.(run,bike,swim,brick)&parent_brick_id=is.null&order=activity_date.desc,created_at.desc&limit=20`,
+            serverOpts
+          ),
+          supabaseRestSelect<CompletedActivity>(
+            "completed_activities",
+            `select=*&user_id=eq.${user.id}&activity_date=gte.${historyFromISO}&activity_date=lte.${todayISO}`,
+            serverOpts
+          ),
+          supabaseRestSelect<PlannedSession>(
+            "planned_sessions",
+            `select=*&user_id=eq.${user.id}&discipline=in.(run,bike,swim,brick)&status=neq.completed&scheduled_date=gte.${plannedStartISO}&scheduled_date=lte.${plannedEndISO}&order=scheduled_date.asc`,
+            serverOpts
+          ),
+          supabaseRestSelect<TrainingPhase>(
+            "training_phases",
+            `select=*&user_id=eq.${user.id}&order=phase_order.asc`,
+            serverOpts
+          ),
+          supabaseRestSelect<TrainingZone>(
+            "training_zones",
+            `select=*&user_id=eq.${user.id}`,
+            serverOpts
+          ),
+          supabaseRestSelect<{ id: string }>(
+            "integration_connections",
+            `select=id&user_id=eq.${user.id}&provider=eq.strava&limit=1`,
+            serverOpts
+          ),
         ]);
 
-      stravaConnected = stravaRows.length > 0;
-      weeklyPlannedSessions = plannedRows;
-      recentAllActivities = recentRows;
-      phases = phaseRows;
-      trainingZones = zoneRows;
+        const parents = pRes.ok ? pRes.data : [];
+        stravaConnected = stRes.ok && stRes.data.length > 0;
+        weeklyPlannedSessions = plRes.ok ? plRes.data : [];
+        recentAllActivities = rRes.ok ? rRes.data : [];
+        phases = phRes.ok ? phRes.data : [];
+        trainingZones = zRes.ok ? zRes.data : [];
 
-      const brickIds = parents
-        .filter((a) => a.discipline === "brick")
-        .map((a) => a.id);
+        const brickIds = parents
+          .filter((a) => a.discipline === "brick")
+          .map((a) => a.id);
 
-      const segmentsByParent = new Map<string, CompletedActivity[]>();
-      if (brickIds.length > 0) {
-        const segmentsData = await sql<CompletedActivity[]>`
-          select *
-          from public.completed_activities
-          where user_id = ${user.id}
-            and parent_brick_id in ${sql(brickIds)}
-          order by created_at asc
-        `;
-
-        for (const seg of segmentsData) {
-          if (!seg.parent_brick_id) continue;
-          const list = segmentsByParent.get(seg.parent_brick_id) ?? [];
-          list.push(seg);
-          segmentsByParent.set(seg.parent_brick_id, list);
+        const segmentsByParent = new Map<string, CompletedActivity[]>();
+        if (brickIds.length > 0) {
+          const segRes = await supabaseRestSelect<CompletedActivity>(
+            "completed_activities",
+            `select=*&user_id=eq.${user.id}&parent_brick_id=in.(${brickIds.join(",")})&order=created_at.asc`,
+            serverOpts
+          );
+          if (segRes.ok) {
+            for (const seg of segRes.data) {
+              if (!seg.parent_brick_id) continue;
+              const list = segmentsByParent.get(seg.parent_brick_id) ?? [];
+              list.push(seg);
+              segmentsByParent.set(seg.parent_brick_id, list);
+            }
+          }
         }
-      }
 
-      history = parents.map((act) => ({
-        ...act,
-        segments: segmentsByParent.get(act.id) ?? [],
-      }));
+        history = parents.map((act) => ({
+          ...act,
+          segments: segmentsByParent.get(act.id) ?? [],
+        }));
+      } else {
+        const [parents, recentRows, plannedRows, phaseRows, zoneRows, stravaRows] =
+          await Promise.all([
+            sql<CompletedActivity[]>`
+              select *
+              from public.completed_activities
+              where user_id = ${user.id}
+                and discipline in ('run', 'bike', 'swim', 'brick')
+                and parent_brick_id is null
+              order by activity_date desc, created_at desc
+              limit 20
+            `,
+            sql<CompletedActivity[]>`
+              select *
+              from public.completed_activities
+              where user_id = ${user.id}
+                and activity_date >= ${historyFromISO}
+                and activity_date <= ${todayISO}
+            `,
+            sql<PlannedSession[]>`
+              select *
+              from public.planned_sessions
+              where user_id = ${user.id}
+                and discipline in ('run', 'bike', 'swim', 'brick')
+                and status != 'completed'
+                and scheduled_date >= ${plannedStartISO}
+                and scheduled_date <= ${plannedEndISO}
+              order by scheduled_date asc
+            `,
+            sql<TrainingPhase[]>`
+              select *
+              from public.training_phases
+              where user_id = ${user.id}
+              order by phase_order asc
+            `,
+            sql<TrainingZone[]>`
+              select *
+              from public.training_zones
+              where user_id = ${user.id}
+            `,
+            sql<{ id: string }[]>`
+              select id
+              from public.integration_connections
+              where user_id = ${user.id}
+                and provider = 'strava'
+              limit 1
+            `,
+          ]);
+
+        stravaConnected = stravaRows.length > 0;
+        weeklyPlannedSessions = plannedRows;
+        recentAllActivities = recentRows;
+        phases = phaseRows;
+        trainingZones = zoneRows;
+
+        const brickIds = parents
+          .filter((a) => a.discipline === "brick")
+          .map((a) => a.id);
+
+        const segmentsByParent = new Map<string, CompletedActivity[]>();
+        if (brickIds.length > 0) {
+          const segmentsData = await sql<CompletedActivity[]>`
+            select *
+            from public.completed_activities
+            where user_id = ${user.id}
+              and parent_brick_id in ${sql(brickIds)}
+            order by created_at asc
+          `;
+
+          for (const seg of segmentsData) {
+            if (!seg.parent_brick_id) continue;
+            const list = segmentsByParent.get(seg.parent_brick_id) ?? [];
+            list.push(seg);
+            segmentsByParent.set(seg.parent_brick_id, list);
+          }
+        }
+
+        history = parents.map((act) => ({
+          ...act,
+          segments: segmentsByParent.get(act.id) ?? [],
+        }));
+      }
     }
   } catch (err) {
     console.error("[endurance] PostgreSQL query error:", err);

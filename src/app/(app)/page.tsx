@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { sql } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/session";
+import { shouldUseSupabaseRest, supabaseRestSelect } from "@/lib/supabase";
 import {
   addDays,
   getStartOfWeek,
@@ -90,55 +91,95 @@ async function DashboardContent() {
   try {
     const user = await getAuthenticatedUser();
     if (user) {
-      const [profileRows, phasesRows, activitiesRows, plannedRows, wellnessRows] =
-        await Promise.all([
-          sql<
-            Pick<
-              Profile,
-              "full_name" | "target_race_name" | "target_race_date"
-            >[]
-          >`
-            select full_name, target_race_name, target_race_date
-            from public.profiles
-            where id = ${user.id}
-            limit 1
-          `,
-          sql<TrainingPhase[]>`
-            select *
-            from public.training_phases
-            where user_id = ${user.id}
-            order by phase_order asc
-          `,
-          sql<CompletedActivity[]>`
-            select *
-            from public.completed_activities
-            where user_id = ${user.id}
-              and activity_date >= ${historyFromISO}
-              and activity_date <= ${todayISO}
-          `,
-          sql<PlannedSession[]>`
-            select *
-            from public.planned_sessions
-            where user_id = ${user.id}
-              and scheduled_date >= ${historyFromISO}
-              and scheduled_date <= ${plannedEndISO}
-            order by scheduled_date asc, scheduled_time asc nulls last
-          `,
-          sql<DailyWellness[]>`
-            select *
-            from public.daily_wellness
-            where user_id = ${user.id}
-            order by log_date desc
-            limit 7
-          `,
+      if (shouldUseSupabaseRest()) {
+        const serverOpts = { useServiceRole: true } as const;
+        const [pRes, phRes, actRes, planRes, wellRes] = await Promise.all([
+          supabaseRestSelect<
+            Pick<Profile, "full_name" | "target_race_name" | "target_race_date">
+          >(
+            "profiles",
+            `select=full_name,target_race_name,target_race_date&id=eq.${user.id}&limit=1`,
+            serverOpts
+          ),
+          supabaseRestSelect<TrainingPhase>(
+            "training_phases",
+            `select=*&user_id=eq.${user.id}&order=phase_order.asc`,
+            serverOpts
+          ),
+          supabaseRestSelect<CompletedActivity>(
+            "completed_activities",
+            `select=*&user_id=eq.${user.id}&activity_date=gte.${historyFromISO}&activity_date=lte.${todayISO}`,
+            serverOpts
+          ),
+          supabaseRestSelect<PlannedSession>(
+            "planned_sessions",
+            `select=*&user_id=eq.${user.id}&scheduled_date=gte.${historyFromISO}&scheduled_date=lte.${plannedEndISO}&order=scheduled_date.asc,scheduled_time.asc.nullslast`,
+            serverOpts
+          ),
+          supabaseRestSelect<DailyWellness>(
+            "daily_wellness",
+            `select=*&user_id=eq.${user.id}&order=log_date.desc&limit=7`,
+            serverOpts
+          ),
         ]);
 
-      profile = profileRows[0] ?? null;
-      phases = phasesRows;
-      activities = activitiesRows;
-      planned = plannedRows;
-      recentWellness = wellnessRows;
-      latestWellness = recentWellness[0] ?? null;
+        profile = pRes.ok ? pRes.data[0] ?? null : null;
+        phases = phRes.ok ? phRes.data : [];
+        activities = actRes.ok ? actRes.data : [];
+        planned = planRes.ok ? planRes.data : [];
+        recentWellness = wellRes.ok ? wellRes.data : [];
+        latestWellness = recentWellness[0] ?? null;
+      } else {
+        const [profileRows, phasesRows, activitiesRows, plannedRows, wellnessRows] =
+          await Promise.all([
+            sql<
+              Pick<
+                Profile,
+                "full_name" | "target_race_name" | "target_race_date"
+              >[]
+            >`
+              select full_name, target_race_name, target_race_date
+              from public.profiles
+              where id = ${user.id}
+              limit 1
+            `,
+            sql<TrainingPhase[]>`
+              select *
+              from public.training_phases
+              where user_id = ${user.id}
+              order by phase_order asc
+            `,
+            sql<CompletedActivity[]>`
+              select *
+              from public.completed_activities
+              where user_id = ${user.id}
+                and activity_date >= ${historyFromISO}
+                and activity_date <= ${todayISO}
+            `,
+            sql<PlannedSession[]>`
+              select *
+              from public.planned_sessions
+              where user_id = ${user.id}
+                and scheduled_date >= ${historyFromISO}
+                and scheduled_date <= ${plannedEndISO}
+              order by scheduled_date asc, scheduled_time asc nulls last
+            `,
+            sql<DailyWellness[]>`
+              select *
+              from public.daily_wellness
+              where user_id = ${user.id}
+              order by log_date desc
+              limit 7
+            `,
+          ]);
+
+        profile = profileRows[0] ?? null;
+        phases = phasesRows;
+        activities = activitiesRows;
+        planned = plannedRows;
+        recentWellness = wellnessRows;
+        latestWellness = recentWellness[0] ?? null;
+      }
     }
   } catch (err) {
     console.error("[dashboard] PostgreSQL query error:", err);

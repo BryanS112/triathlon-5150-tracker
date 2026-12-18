@@ -2,6 +2,7 @@ import * as React from "react";
 import { connection } from "next/server";
 import { sql } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/session";
+import { shouldUseSupabaseRest, supabaseRestSelect } from "@/lib/supabase";
 import {
   addDays,
   getStartOfWeek,
@@ -36,37 +37,63 @@ async function ShellChrome() {
   try {
     const user = await getAuthenticatedUser();
     if (user) {
-      const [profileRows, wellnessRows, plannedRows] = await Promise.all([
-        sql<
-          Pick<
-            Profile,
-            "full_name" | "target_race_name" | "target_race_date"
-          >[]
-        >`
-          select full_name, target_race_name, target_race_date
-          from public.profiles
-          where id = ${user.id}
-          limit 1
-        `,
-        sql<DailyWellness[]>`
-          select *
-          from public.daily_wellness
-          where user_id = ${user.id}
-          order by log_date desc
-          limit 1
-        `,
-        sql<Pick<PlannedSession, "discipline" | "status">[]>`
-          select discipline, status
-          from public.planned_sessions
-          where user_id = ${user.id}
-            and scheduled_date >= ${weekStartISO}
-            and scheduled_date <= ${weekEndISO}
-        `,
-      ]);
+      if (shouldUseSupabaseRest()) {
+        const serverOpts = { useServiceRole: true } as const;
+        const [pRes, wRes, sRes] = await Promise.all([
+          supabaseRestSelect<
+            Pick<Profile, "full_name" | "target_race_name" | "target_race_date">
+          >(
+            "profiles",
+            `select=full_name,target_race_name,target_race_date&id=eq.${user.id}&limit=1`,
+            serverOpts
+          ),
+          supabaseRestSelect<DailyWellness>(
+            "daily_wellness",
+            `select=*&user_id=eq.${user.id}&order=log_date.desc&limit=1`,
+            serverOpts
+          ),
+          supabaseRestSelect<Pick<PlannedSession, "discipline" | "status">>(
+            "planned_sessions",
+            `select=discipline,status&user_id=eq.${user.id}&scheduled_date=gte.${weekStartISO}&scheduled_date=lte.${weekEndISO}`,
+            serverOpts
+          ),
+        ]);
+        profile = pRes.ok ? pRes.data[0] ?? null : null;
+        latestWellness = wRes.ok ? wRes.data[0] ?? null : null;
+        weekPlanned = sRes.ok ? sRes.data : [];
+      } else {
+        const [profileRows, wellnessRows, plannedRows] = await Promise.all([
+          sql<
+            Pick<
+              Profile,
+              "full_name" | "target_race_name" | "target_race_date"
+            >[]
+          >`
+            select full_name, target_race_name, target_race_date
+            from public.profiles
+            where id = ${user.id}
+            limit 1
+          `,
+          sql<DailyWellness[]>`
+            select *
+            from public.daily_wellness
+            where user_id = ${user.id}
+            order by log_date desc
+            limit 1
+          `,
+          sql<Pick<PlannedSession, "discipline" | "status">[]>`
+            select discipline, status
+            from public.planned_sessions
+            where user_id = ${user.id}
+              and scheduled_date >= ${weekStartISO}
+              and scheduled_date <= ${weekEndISO}
+          `,
+        ]);
 
-      profile = profileRows[0] ?? null;
-      latestWellness = wellnessRows[0] ?? null;
-      weekPlanned = plannedRows;
+        profile = profileRows[0] ?? null;
+        latestWellness = wellnessRows[0] ?? null;
+        weekPlanned = plannedRows;
+      }
     }
   } catch (err) {
     console.error("[layout] Shell telemetry query error:", err);
